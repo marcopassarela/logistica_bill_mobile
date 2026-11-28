@@ -158,32 +158,58 @@ input.login-input-field:focus-visible {
 }
 
 
-/* IOS_DATE_TIME_FIX */
+/* IOS_DATE_TIME_FIX
+   No iOS (Safari e Chrome usam o mesmo WebKit), inputs date/time com
+   appearance:auto ganham altura/padding nativos e ignoram height.
+   Solução: appearance:none + normalizar os pseudo-elementos internos. */
 @supports (-webkit-touch-callout: none) {
-  @media screen and (max-width: 767px) {
-    input[type="date"],
-    input[type="time"],
-    input[type="datetime-local"] {
-      box-sizing: border-box !important;
-      -webkit-appearance: auto !important;
-      appearance: auto !important;
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
 
-      display: block !important;
-      width: 100% !important;
-      min-width: 0 !important;
-      max-width: 100% !important;
+    display: block !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
 
-      height: 40px !important;
-      min-height: 40px !important;
-      max-height: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    max-height: 40px !important;
 
-      margin: 0 !important;
-      padding: 0 12px !important;
+    margin: 0 !important;
+    padding: 0 12px !important;
 
-      font-family: inherit !important;
-      font-size: 16px !important;
-      line-height: normal !important;
-      text-align: left !important;
-    }
+    font-family: inherit !important;
+    font-size: 16px !important; /* 16px evita o zoom automático do iOS */
+    line-height: normal !important;
+    text-align: left !important;
+    background-color: transparent;
+    overflow: hidden;
+  }
+
+  input[type="date"]::-webkit-date-and-time-value,
+  input[type="time"]::-webkit-date-and-time-value,
+  input[type="datetime-local"]::-webkit-date-and-time-value {
+    display: block;
+    margin: 0;
+    padding: 0;
+    min-height: 1.25em;
+    text-align: left;
+  }
+
+  input[type="date"]::-webkit-datetime-edit,
+  input[type="time"]::-webkit-datetime-edit,
+  input[type="datetime-local"]::-webkit-datetime-edit {
+    padding: 0;
+    margin: 0;
+  }
+
+  input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+  input[type="time"]::-webkit-datetime-edit-fields-wrapper,
+  input[type="datetime-local"]::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
   }
 }

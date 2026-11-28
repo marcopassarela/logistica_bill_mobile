@@ -1396,12 +1396,10 @@ async function confirmDeleteItem(password: string) {
                       </div>
                     </div>
 
-                    <div className="divide-y divide-border/60">
+                    <div className="divide-y divide-border/80">
                       {c.itens.map((it, idx) => (
-                        <div
-                          key={it.id}
-                          className="grid grid-cols-1 gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-                        >
+                        <div key={it.id} className="py-3">
+                          <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
 
                           <div className="min-w-0">
                             <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String(idx + 1).padStart(2, "0")}</span></div><p className="font-medium text-black dark:text-white">{it.descricaoLivre || "Carga"}</p>
@@ -1565,6 +1563,7 @@ async function confirmDeleteItem(password: string) {
                             )}
                           </div>}
                         </div>
+                      </div>
                       ))}
                     </div>
 

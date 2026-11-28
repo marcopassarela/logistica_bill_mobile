@@ -83,6 +83,44 @@ export function ConfirmarEntregaModal({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return;
+
+    const scrollY = window.scrollY;
+    const html = document.documentElement;
+    const body = document.body;
+
+    const previousStyles = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyLeft: body.style.left,
+      bodyRight: body.style.right,
+      bodyWidth: body.style.width,
+    };
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+
+    return () => {
+      html.style.overflow = previousStyles.htmlOverflow;
+      body.style.overflow = previousStyles.bodyOverflow;
+      body.style.position = previousStyles.bodyPosition;
+      body.style.top = previousStyles.bodyTop;
+      body.style.left = previousStyles.bodyLeft;
+      body.style.right = previousStyles.bodyRight;
+      body.style.width = previousStyles.bodyWidth;
+
+      window.scrollTo(0, scrollY);
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!preview) return;
     return () => URL.revokeObjectURL(preview);
   }, [preview]);
@@ -314,7 +352,7 @@ export function ConfirmarEntregaModal({
 
   return (
     <div
-      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-hidden bg-black/70 p-0 backdrop-blur-sm sm:overflow-y-auto sm:p-3"
+      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
       {cameraAtiva ? (
@@ -366,7 +404,7 @@ export function ConfirmarEntregaModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-confirmar-entrega"
-        className="flex h-[100dvh] w-full max-w-xl flex-col overflow-hidden rounded-none border bg-background shadow-2xl sm:my-auto sm:h-auto sm:max-h-none sm:rounded-2xl"
+        className="flex h-auto max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center gap-3 border-b p-4">
@@ -394,7 +432,7 @@ export function ConfirmarEntregaModal({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:max-h-[calc(100dvh-9rem)] sm:flex-none">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
           <div className="grid gap-3 rounded-xl border p-3 sm:grid-cols-2">
             <div>
               <p className="text-xs text-muted-foreground">Cliente</p>
@@ -443,7 +481,7 @@ export function ConfirmarEntregaModal({
                 <img
                   src={preview}
                   alt="Pré-visualização do comprovante"
-                  className="mx-auto h-[52vh] w-full rounded-xl border bg-black object-contain sm:h-auto sm:max-h-72"
+                  className="mx-auto h-64 max-h-[35dvh] w-full rounded-xl border bg-black object-contain"
                 />
                 <p className="text-center text-xs text-muted-foreground">
                   {(foto!.size / 1024).toFixed(0)} KB · WebP

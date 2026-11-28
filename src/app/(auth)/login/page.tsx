@@ -8,13 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Lock, User, KeyRound, ShieldCheck } from "lucide-react";
+import { Loader2, Lock, User, KeyRound, ShieldCheck, Eye, EyeOff } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -321,15 +323,35 @@ export default function LoginPage() {
                   <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="password"
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onKeyDown={(e) => setCapsLockOn(e.getModifierState("CapsLock"))}
+                    onKeyUp={(e) => setCapsLockOn(e.getModifierState("CapsLock"))}
+                    onBlur={() => setCapsLockOn(false)}
                     placeholder="Senha"
-                    className="pl-9 login-input-field focus-visible:ring-0 focus-visible:ring-offset-0"
+                    className="pl-9 pr-11 login-input-field focus-visible:ring-0 focus-visible:ring-offset-0"
                     autoComplete="current-password"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((current) => !current)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    aria-pressed={showPassword}
+                  >
+                    {showPassword
+                      ? <EyeOff className="h-4 w-4" />
+                      : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
+                {capsLockOn && (
+                  <p className="flex items-center gap-2 text-xs font-medium text-amber-600" role="status">
+                    <ShieldCheck className="h-4 w-4" />
+                    Caps Lock está ativado
+                  </p>
+                )}
               </div>
               {error && (
                 <p className="text-sm text-destructive text-center"

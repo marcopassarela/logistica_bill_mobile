@@ -311,18 +311,10 @@ export function ConfirmarEntregaModal({
 
   if (!open || !item || !carregamento) return null;
 
-  const endereco = [
-    item.clienteBairro,
-    item.clienteCidade,
-    carregamento.destino,
-  ]
-    .filter(Boolean)
-    .filter((value, index, array) => array.indexOf(value) === index)
-    .join(" - ");
 
   return (
     <div
-      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm"
+      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-hidden bg-black/70 p-0 backdrop-blur-sm sm:overflow-y-auto sm:p-3"
       onClick={onClose}
     >
       {cameraAtiva ? (
@@ -374,10 +366,10 @@ export function ConfirmarEntregaModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-confirmar-entrega"
-        className="my-auto w-full max-w-xl overflow-hidden rounded-2xl border bg-background shadow-2xl"
+        className="flex h-[100dvh] w-full max-w-xl flex-col overflow-hidden rounded-none border bg-background shadow-2xl sm:my-auto sm:h-auto sm:max-h-none sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center gap-3 border-b p-4">
+        <header className="flex shrink-0 items-center gap-3 border-b p-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
             <Camera className="h-5 w-5" />
           </div>
@@ -402,7 +394,7 @@ export function ConfirmarEntregaModal({
           </button>
         </header>
 
-        <div className="max-h-[calc(100dvh-9rem)] space-y-4 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:max-h-[calc(100dvh-9rem)] sm:flex-none">
           <div className="grid gap-3 rounded-xl border p-3 sm:grid-cols-2">
             <div>
               <p className="text-xs text-muted-foreground">Cliente</p>
@@ -422,11 +414,6 @@ export function ConfirmarEntregaModal({
                   Adicionais: {item.adicionais.map((a) => a.descricao).join(", ")}
                 </p>
               ) : null}
-            </div>
-
-            <div className="sm:col-span-2">
-              <p className="text-xs text-muted-foreground">Endereço / destino</p>
-              <p className="font-medium">{endereco || "Não informado"}</p>
             </div>
 
             <div>
@@ -456,7 +443,7 @@ export function ConfirmarEntregaModal({
                 <img
                   src={preview}
                   alt="Pré-visualização do comprovante"
-                  className="max-h-72 w-full rounded-xl border bg-black object-contain"
+                  className="mx-auto h-[52vh] w-full rounded-xl border bg-black object-contain sm:h-auto sm:max-h-72"
                 />
                 <p className="text-center text-xs text-muted-foreground">
                   {(foto!.size / 1024).toFixed(0)} KB · WebP
@@ -533,7 +520,7 @@ export function ConfirmarEntregaModal({
               rows={3}
               disabled={enviando}
               placeholder="Ex.: entregue ao responsável no local..."
-              className="w-full resize-y rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="w-full resize-y rounded-lg border bg-background px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             />
           </div>
 
@@ -543,10 +530,7 @@ export function ConfirmarEntregaModal({
             </p>
           )}
 
-          <Button
-            type="button"
-            className="w-full"
-            disabled={!foto || enviando || carregando}
+          <Button type="button" className="sticky bottom-0 z-10 w-full bg-background py-2 sm:static sm:p-0" disabled={!foto || enviando || carregando}
             onClick={() => void confirmarEntrega()}
           >
             {enviando ? (

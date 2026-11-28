@@ -1,161 +1,3 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-  :root {
-    color-scheme: light;
-    --background: 0 0% 96.1%;
-    --foreground: 0 0% 14.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 14.9%;
-    --primary: 0 0% 89.8%;
-    --primary-foreground: 0 0% 14.9%;
-    --secondary: 0 0% 92.5%;
-    --secondary-foreground: 0 0% 20%;
-    --muted: 0 0% 92.5%;
-    --muted-foreground: 0 0% 40%;
-    --accent: 0 0% 89.8%;
-    --accent-foreground: 0 0% 14.9%;
-    --destructive: 0 72% 48%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 87%;
-    --input: 0 0% 87%;
-    --ring: 217 91% 60%;
-    --radius: 0.625rem;
-    --sidebar: 0 0% 100%;
-    --sidebar-foreground: 0 0% 14.9%;
-  }
-
-  .dark {
-    color-scheme: dark;
-    --background: 240 2.6% 14.1%;
-    --foreground: 0 0% 90%;
-    --card: 240 2.5% 16.1%;
-    --card-foreground: 0 0% 90%;
-    --primary: 240 2.2% 20%;
-    --primary-foreground: 0 0% 95%;
-    --secondary: 240 2.5% 18%;
-    --secondary-foreground: 0 0% 90%;
-    --muted: 240 2.5% 18%;
-    --muted-foreground: 0 0% 65%;
-    --accent: 240 2.2% 20%;
-    --accent-foreground: 0 0% 95%;
-    --destructive: 0 55% 38%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 2% 25%;
-    --input: 240 2% 25%;
-    --ring: 0 0% 62%;
-    --sidebar: 240 3.1% 12.9%;
-    --sidebar-foreground: 0 0% 90%;
-  }
-
-  * {
-    @apply border-border;
-  }
-
-  body {
-    @apply bg-background text-foreground antialiased;
-  }
-
-  ::selection {
-    background: hsl(var(--accent));
-    color: hsl(var(--accent-foreground));
-  }
-
-  input,
-  select,
-  textarea {
-    box-sizing: border-box;
-    max-width: 100%;
-  }
-}
-
-.leaflet-container {
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  border-radius: 0.75rem;
-}
-
-
-.login-input-field {
-  border: 1px solid #10264a !important;
-}
-/* Animated border for login fields */
-.input-animated-border {
-  position: relative;
-  padding: 2px;
-  border-radius: 10px;
-  overflow: hidden;
-  isolation: isolate;
-  background: #e2e8f0;
-}
-
-.input-animated-border::before {
-  content: "";
-  position: absolute;
-  inset: -150%;
-  z-index: -1;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    transparent 285deg,
-    #2563eb 320deg,
-    #60a5fa 345deg,
-    transparent 360deg
-  );
-  background: #2563eb;
-}
-
-.input-animated-border::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  z-index: -1;
-  border-radius: 8px;
-  background: white;
-}
-
-.input-animated-border input {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  border: 0;
-  outline: none;
-  border-radius: 8px;
-  background: transparent;
-}
-
-.input-animated-border:focus-within {
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 15%);
-}
-
-
-/* Borda fixa dos campos de login */
-input.login-input-field,
-input.login-input-field:hover {
-  border: 1px solid #10264a !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-input.login-input-field:focus,
-input.login-input-field:focus-visible {
-  border: 2px solid #008CFF !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-/* TOUCH_BUTTON_FOCUS_FIX */
-@media (hover: none) and (pointer: coarse) {
-  button:focus:not(:focus-visible),
-  [role="button"]:focus:not(:focus-visible) {
-    outline: none !important;
-    box-shadow: none !important;
-  }
-}
 
 /* IOS_DATE_TIME_FIX */
 @supports (-webkit-touch-callout: none) {
@@ -163,19 +5,36 @@ input.login-input-field:focus-visible {
     input[type="date"],
     input[type="time"],
     input[type="datetime-local"] {
+      -webkit-appearance: none !important;
+      appearance: none !important;
       box-sizing: border-box !important;
       display: block !important;
       width: 100% !important;
-      max-width: 100% !important;
       min-width: 0 !important;
-      height: 44px !important;
-      min-height: 44px !important;
-      max-height: 44px !important;
+      max-width: 100% !important;
+      height: 40px !important;
+      min-height: 40px !important;
+      max-height: 40px !important;
+      margin: 0 !important;
       padding: 0 12px !important;
       font-size: 16px !important;
       line-height: normal !important;
-      text-align: left !important;
+      vertical-align: middle !important;
     }
 
+    input[type="date"]::-webkit-date-and-time-value,
+    input[type="time"]::-webkit-date-and-time-value,
+    input[type="datetime-local"]::-webkit-date-and-time-value {
+      text-align: left !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator,
+    input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
   }
 }

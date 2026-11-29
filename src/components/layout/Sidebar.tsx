@@ -29,6 +29,7 @@ import { canAccess, permissionId, type PermissionMap, type PermissionKey } from 
 
 const menuItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/carregamentos", label: "Carregamentos", icon: PackageCheck },
   { href: "/programacoes", label: "Programações", icon: CalendarClock },
   { href: "/rotas", label: "Rotas", icon: Map },

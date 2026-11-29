@@ -12,7 +12,7 @@ export async function proxy(request: NextRequest) {
   // A API individual valida no corpo se o PATCH é status ou edição completa.
   // Não exigir "editar" aqui evita bloquear quem recebeu somente alterarStatus.
   const action = request.method === "POST" ? "criar" : request.method === "PATCH" && !detalheCarregamento ? "editar" : request.method === "DELETE" ? "excluir" : "visualizar";
-  const permission = basePermission.replace(/\.visualizar$/, `.${action}`);
+  const permission = basePermission === "agenda.visualizar" ? basePermission : basePermission.replace(/\.visualizar$/, `.${action}`);
 
   const token = request.cookies.get(COOKIE_NAME)?.value;
   if (!token) {

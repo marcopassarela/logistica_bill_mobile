@@ -223,3 +223,275 @@ input.login-input-field:focus-visible {
     justify-content: flex-start !important;
   }
 }
+/* AGENDA_PRINT_LAYOUT */
+.agenda-print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #202938 !important;
+  }
+
+  body * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  body :has(.agenda-print-only) {
+    display: block !important;
+    visibility: visible !important;
+    background: #fff !important;
+  }
+
+  .agenda-print-only,
+  .agenda-print-only * {
+    box-sizing: border-box !important;
+    visibility: visible !important;
+    color: #202938 !important;
+    background: #fff !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .agenda-print-only {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9pt !important;
+    line-height: 1.4 !important;
+  }
+
+  .agenda-pdf-header {
+    display: flex !important;
+    align-items: center !important;
+    gap: 20px !important;
+    width: 100% !important;
+    margin: 0 0 22px !important;
+    padding: 0 0 15px !important;
+    border-bottom: 2px solid #26364a !important;
+  }
+
+  .agenda-pdf-header img {
+    display: block !important;
+    width: 100px !important;
+    height: 78px !important;
+    max-width: 100px !important;
+    max-height: 78px !important;
+    object-fit: contain !important;
+  }
+
+  .agenda-pdf-company {
+    display: block !important;
+    flex: 1 !important;
+  }
+
+  .agenda-pdf-company h1 {
+    margin: 0 0 3px !important;
+    font-size: 19pt !important;
+    font-weight: 800 !important;
+    letter-spacing: .5px !important;
+    color: #17283d !important;
+  }
+
+  .agenda-pdf-company p {
+    margin: 2px 0 !important;
+    font-size: 8.5pt !important;
+    line-height: 1.35 !important;
+  }
+
+  .agenda-pdf-company .agenda-pdf-subtitle {
+    color: #526174 !important;
+    font-size: 9pt !important;
+  }
+
+  .agenda-pdf-company .agenda-pdf-document {
+    margin-top: 8px !important;
+    font-size: 11pt !important;
+    font-weight: 700 !important;
+    letter-spacing: .7px !important;
+  }
+
+  .agenda-pdf-company .agenda-pdf-issued {
+    margin-top: 5px !important;
+    color: #657184 !important;
+    font-size: 8pt !important;
+  }
+
+  .agenda-pdf-card {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 0 17px !important;
+    padding: 13px !important;
+    border: 1px solid #cbd3dd !important;
+    border-radius: 9px !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  .agenda-pdf-route-header {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
+    margin: 0 0 11px !important;
+    padding: 0 0 9px !important;
+    border-bottom: 1px solid #dce2e9 !important;
+  }
+
+  .agenda-pdf-eyebrow {
+    display: block !important;
+    margin-bottom: 3px !important;
+    color: #64748b !important;
+    font-size: 7pt !important;
+    font-weight: 700 !important;
+    letter-spacing: .8px !important;
+  }
+
+  .agenda-pdf-route-header h2 {
+    margin: 0 !important;
+    color: #17283d !important;
+    font-size: 13pt !important;
+    font-weight: 800 !important;
+  }
+
+  .agenda-pdf-route-status {
+    display: inline-block !important;
+    padding: 4px 7px !important;
+    border: 1px solid #cbd3dd !important;
+    border-radius: 5px !important;
+    color: #465468 !important;
+    font-size: 7pt !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+
+  .agenda-pdf-route-info {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin: 0 0 12px !important;
+  }
+
+  .agenda-pdf-route-info > div {
+    display: block !important;
+    min-width: 0 !important;
+    padding: 7px 8px !important;
+    border: 1px solid #e0e5eb !important;
+    border-radius: 6px !important;
+  }
+
+  .agenda-pdf-route-info span {
+    display: block !important;
+    margin-bottom: 3px !important;
+    color: #64748b !important;
+    font-size: 7pt !important;
+    font-weight: 700 !important;
+    letter-spacing: .4px !important;
+  }
+
+  .agenda-pdf-route-info strong {
+    display: block !important;
+    overflow-wrap: anywhere !important;
+    color: #243247 !important;
+    font-size: 8.5pt !important;
+    font-weight: 700 !important;
+  }
+
+  .agenda-pdf-table {
+    display: table !important;
+    width: 100% !important;
+    border-collapse: separate !important;
+    border-spacing: 3px 4px !important;
+    table-layout: auto !important;
+    margin: 0 !important;
+    font-size: 8.5pt !important;
+    line-height: 1.35 !important;
+  }
+
+  .agenda-pdf-table thead {
+    display: table-header-group !important;
+  }
+
+  .agenda-pdf-table tbody {
+    display: table-row-group !important;
+  }
+
+  .agenda-pdf-table tr {
+    display: table-row !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .agenda-pdf-table th,
+  .agenda-pdf-table td {
+    display: table-cell !important;
+    min-width: 0 !important;
+    padding: 8px 7px !important;
+    border: 1px solid #d4dce5 !important;
+    border-radius: 5px !important;
+    vertical-align: top !important;
+    text-align: left !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+    white-space: normal !important;
+    color: #263449 !important;
+    background: #fff !important;
+    font-size: 8pt !important;
+  }
+
+  .agenda-pdf-table th {
+    padding-top: 9px !important;
+    padding-bottom: 9px !important;
+    border-color: #bfcbd8 !important;
+    color: #17283d !important;
+    font-size: 7.5pt !important;
+    font-weight: 800 !important;
+  }
+
+  .agenda-pdf-table .agenda-pdf-position {
+    text-align: center !important;
+    font-weight: 700 !important;
+  }
+
+  .agenda-pdf-table .agenda-pdf-client {
+    font-weight: 700 !important;
+  }
+
+  .agenda-pdf-empty {
+    margin: 0 !important;
+    padding: 10px !important;
+    border: 1px dashed #cbd3dd !important;
+    border-radius: 6px !important;
+    color: #64748b !important;
+    font-size: 9pt !important;
+  }
+
+  .agenda-pdf-footer {
+    display: block !important;
+    margin-top: 18px !important;
+    padding-top: 8px !important;
+    border-top: 1px solid #dce2e9 !important;
+    color: #718096 !important;
+    font-size: 7pt !important;
+    text-align: center !important;
+  }
+
+  .agenda-no-print {
+    display: none !important;
+  }
+}

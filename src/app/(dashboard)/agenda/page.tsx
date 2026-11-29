@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import jsPDF from "jspdf";
 import {
   CalendarDays, Plus, RefreshCw, Truck, Users, MapPin,
-  ChevronDown, Lock, Unlock, Route as RouteIcon, X,
+  ChevronDown, Lock, Unlock, X, Trash2,
+  CornerDownRight,
 } from "lucide-react";
 
 type Employee = {
@@ -94,6 +96,37 @@ type Week = {
   routes: AgendaRoute[];
 };
 
+type PrintField =
+  | "position"
+  | "clientName"
+  | "service"
+  | "budget"
+  | "phone"
+  | "location"
+  | "comanda"
+  | "cooperativa"
+  | "paid"
+  | "status"
+  | "observation"
+  | "extras"
+  | "drivers";
+
+const printFieldOptions: { key: PrintField; label: string }[] = [
+  { key: "position", label: "Número do cliente" },
+  { key: "clientName", label: "Nome do cliente" },
+  { key: "service", label: "Serviço / produto" },
+  { key: "budget", label: "Número do orçamento" },
+  { key: "phone", label: "Telefone" },
+  { key: "location", label: "Localização" },
+  { key: "comanda", label: "Comanda" },
+  { key: "cooperativa", label: "Cooperativa" },
+  { key: "paid", label: "Situação do pagamento" },
+  { key: "status", label: "Status do cliente" },
+  { key: "observation", label: "Observação" },
+  { key: "extras", label: "Extras e observações dos extras" },
+  { key: "drivers", label: "Motorista e ajudante" },
+];
+
 const fieldClass =
   "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30";
 const labelClass = "mb-1.5 block text-sm font-medium";
@@ -165,11 +198,30 @@ export default function AgendaPage() {
   const [savingTransfer, setSavingTransfer] = useState(false);
 
   const [transferWholeRouteId, setTransferWholeRouteId] = useState("");
+  const [transferWholeRouteWeekId, setTransferWholeRouteWeekId] = useState("");
   const [transferWholeRouteDate, setTransferWholeRouteDate] = useState("");
   const [savingRouteMove, setSavingRouteMove] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState("");
-  const [extraEntryId, setExtraEntryId] = useState("");
+
+  const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printDate, setPrintDate] = useState("all");
+  const [printFields, setPrintFields] = useState<Record<PrintField, boolean>>({
+    position: true,
+    clientName: true,
+    service: true,
+    budget: true,
+    phone: true,
+    location: true,
+    comanda: true,
+    cooperativa: true,
+    paid: true,
+    status: true,
+    observation: true,
+    extras: true,
+    drivers: true,
+  });
+const [extraEntryId, setExtraEntryId] = useState("");
   const [extraDescription, setExtraDescription] = useState("");
   const [extraObservation, setExtraObservation] = useState("");
   const [extraStatus, setExtraStatus] = useState("Normal");
@@ -181,7 +233,7 @@ export default function AgendaPage() {
   const [deleteWeekPassword, setDeleteWeekPassword] = useState("");
   const [savingWeekAction, setSavingWeekAction] = useState(false);
 
-  const load = useCallback(async () => {
+const load = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -515,7 +567,6 @@ export default function AgendaPage() {
 
   function openWholeRouteTransfer(route: AgendaRoute) {
     setTransferWholeRouteId(route.id);
-    setTransferWholeRouteDate(route.date);
     setError("");
     setSuccess("");
   }
@@ -523,7 +574,7 @@ export default function AgendaPage() {
   async function transferWholeRoute(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!transferWholeRouteId || !transferWholeRouteDate || !selectedWeek) {
+    if (!transferWholeRouteId || !transferWholeRouteWeekId || !transferWholeRouteDate) {
       return;
     }
 
@@ -541,7 +592,7 @@ export default function AgendaPage() {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ targetDate: transferWholeRouteDate }),
+          body: JSON.stringify({ targetWeekId: transferWholeRouteWeekId, targetDate: transferWholeRouteDate }),
         }
       );
 
@@ -552,8 +603,6 @@ export default function AgendaPage() {
       }
 
       setTransferWholeRouteId("");
-      setTransferWholeRouteDate("");
-      setSuccess("Rota e todos os clientes transferidos com sucesso.");
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao transferir rota.");
@@ -777,10 +826,434 @@ export default function AgendaPage() {
   }
 
   function printAgenda() {
-    window.print();
+    setPrintDate("all");
+    setShowPrintModal(true);
   }
 
-  function exportAgendaCsv() {
+  async function confirmPrintAgenda() {
+    if (!selectedWeek) return;
+
+    if (!Object.values(printFields).some(Boolean)) {
+      setError("Selecione pelo menos um campo para imprimir.");
+      return;
+    }
+
+    try {
+      setError("");
+      setShowPrintModal(false);
+
+      const fields = { ...printFields };
+      const routes = selectedWeek.routes
+        .filter((route) => printDate === "all" || route.date === printDate)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.regionCode.localeCompare(b.regionCode));
+
+      const pdf = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+        compress: true,
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const contentWidth = pageWidth - margin * 2;
+      const issuedText = new Date().toLocaleString("pt-BR");
+      const periodText = printDate === "all"
+        ? `${formatDate(selectedWeek.startDate)} a ${formatDate(addDays(selectedWeek.startDate, 4))}`
+        : formatDate(printDate);
+
+      let logoData: string | null = null;
+
+      try {
+        const response = await fetch("/logo.png");
+        if (response.ok) {
+          const blob = await response.blob();
+          logoData = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(new Error("Falha ao carregar a logo."));
+            reader.readAsDataURL(blob);
+          });
+        }
+      } catch (logoError) {
+        console.warn("Não foi possível carregar a logo no PDF:", logoError);
+      }
+
+      pdf.setProperties({
+        title: "Agenda de Serviços - Logísticas Bill",
+        subject: `Agenda ${selectedWeek.label || periodText}`,
+        author: "Logísticas Bill",
+        creator: "Logísticas Bill",
+      });
+
+      const drawPageHeader = () => {
+        pdf.setFillColor(255, 255, 255);
+        pdf.rect(0, 0, pageWidth, 34, "F");
+
+        if (logoData) {
+          try {
+            const props = pdf.getImageProperties(logoData);
+            const maxWidth = 31;
+            const maxHeight = 23;
+            const scale = Math.min(maxWidth / props.width, maxHeight / props.height);
+            const imageWidth = props.width * scale;
+            const imageHeight = props.height * scale;
+
+
+            pdf.addImage(
+              logoData,
+              "PNG",
+              margin + (35 - imageWidth) / 2,
+              5 + (24 - imageHeight) / 2,
+              imageWidth,
+              imageHeight,
+              undefined,
+              "FAST"
+            );
+          } catch (imageError) {
+            console.warn("Erro ao inserir a logo no PDF:", imageError);
+          }
+        }
+
+        const textX = logoData ? margin + 40 : margin;
+
+        pdf.setTextColor(35, 48, 65);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(14);
+        pdf.text("LOGÍSTICAS BILL", textX, 12);
+
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.text("PLANEJAMENTO OPERACIONAL DE SERVIÇOS E ROTAS", textX, 18);
+
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(9);
+        pdf.text("AGENDA DE SERVIÇOS", pageWidth - margin, 12, { align: "right" });
+
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.text(`Período: ${periodText}`, pageWidth - margin, 19, { align: "right" });
+
+        pdf.setTextColor(55, 65, 81);
+        pdf.setFontSize(7);
+        pdf.text(
+          `Semana: ${selectedWeek.label || `Semana de ${formatDate(selectedWeek.startDate)}`}`,
+          margin,
+          40
+        );
+        pdf.text(`Emitido em: ${issuedText}`, pageWidth - margin, 40, { align: "right" });
+      };
+
+      const drawPageFooter = (pageNumber: number, totalPages: number) => {
+        pdf.setDrawColor(210, 218, 228);
+        pdf.setLineWidth(0.25);
+        pdf.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
+
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.setTextColor(110, 120, 135);
+        pdf.text("LOGÍSTICAS BILL · DOCUMENTO PARA USO OPERACIONAL", margin, pageHeight - 7);
+        pdf.text(`Página ${pageNumber} de ${totalPages}`, pageWidth - margin, pageHeight - 7, {
+          align: "right",
+        });
+      };
+
+      drawPageHeader();
+      let cursorY = 46;
+
+      let activeRouteSegments: {
+        page: number;
+        startY: number;
+        endY: number;
+      }[] | null = null;
+
+      const newPage = () => {
+        if (activeRouteSegments) {
+          const currentSegment = activeRouteSegments[activeRouteSegments.length - 1];
+          currentSegment.endY = pageHeight - 15;
+        }
+
+        pdf.addPage();
+        drawPageHeader();
+        cursorY = 46;
+
+        if (activeRouteSegments) {
+          activeRouteSegments.push({
+            page: pdf.getNumberOfPages(),
+            startY: cursorY,
+            endY: cursorY,
+          });
+        }
+      };
+
+      const ensureSpace = (height: number) => {
+        if (cursorY + height > pageHeight - 16) {
+          newPage();
+        }
+      };
+
+      if (routes.length === 0) {
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(10);
+        pdf.setTextColor(90, 100, 115);
+        pdf.text("Nenhuma rota encontrada para o período selecionado.", margin, cursorY);
+      }
+
+      routes.forEach((route) => {
+        ensureSpace(43);
+
+        activeRouteSegments = [{
+          page: pdf.getNumberOfPages(),
+          startY: cursorY,
+          endY: cursorY,
+        }];
+
+        const usedSlots = route.entries.reduce(
+          (sum, entry) => sum + entry.slotsConsumed,
+          0
+        );
+
+        const routeTitle = `${route.regionCode}${route.routeLabel ? ` — ${route.routeLabel}` : ""}`;
+
+        pdf.setFillColor(241, 245, 249);
+        pdf.roundedRect(margin, cursorY, contentWidth, 10, 2, 2, "F");
+
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(10);
+        pdf.setTextColor(25, 43, 66);
+        pdf.text(routeTitle, margin + 3, cursorY + 6.5);
+
+        pdf.setFontSize(7);
+        pdf.setTextColor(
+          route.closed ? 160 : 45,
+          route.closed ? 65 : 105,
+          route.closed ? 65 : 75
+        );
+        pdf.text(
+          route.closed ? "ROTA FECHADA" : "ROTA ABERTA",
+          pageWidth - margin - 3,
+          cursorY + 6.5,
+          { align: "right" }
+        );
+
+        cursorY += 13;
+
+        const metadata: { label: string; value: string }[] = [
+          { label: "DATA", value: formatDate(route.date) },
+          { label: "CAMINHÃO", value: route.vehicle?.placa || "Não informado" },
+          {
+            label: "CAPACIDADE",
+            value: route.totalSlots > 0
+              ? `${usedSlots}/${route.totalSlots} vagas`
+              : `${usedSlots} vagas`,
+          },
+          { label: "CLIENTES", value: String(route.entries.length) },
+        ];
+
+        if (fields.drivers) {
+          metadata.push(
+            { label: "MOTORISTA", value: route.driver?.nome || "Não informado" },
+            { label: "AJUDANTE", value: route.secondDriver?.nome || "Não informado" }
+          );
+        }
+
+        const metaGap = 2;
+        const metaWidth = (contentWidth - metaGap) / 2;
+
+        for (let i = 0; i < metadata.length; i += 2) {
+          const row = metadata.slice(i, i + 2);
+          ensureSpace(14);
+
+          row.forEach((item, index) => {
+            const x = margin + index * (metaWidth + metaGap);
+
+            pdf.setDrawColor(215, 222, 231);
+            pdf.setFillColor(255, 255, 255);
+            pdf.roundedRect(x, cursorY, metaWidth, 12, 1.2, 1.2, "FD");
+
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(5.8);
+            pdf.setTextColor(105, 119, 137);
+            pdf.text(item.label, x + 2, cursorY + 4);
+
+            pdf.setFontSize(7);
+            pdf.setTextColor(35, 48, 65);
+            const valueLines = pdf.splitTextToSize(item.value, metaWidth - 4);
+            pdf.text(valueLines.slice(0, 2), x + 2, cursorY + 8);
+          });
+
+          cursorY += 14;
+        }
+
+        if (route.notes) {
+          const noteLines = pdf.splitTextToSize(
+            `Observações da rota: ${route.notes}`,
+            contentWidth - 4
+          );
+          const noteHeight = noteLines.length * 3.5 + 5;
+          ensureSpace(noteHeight);
+
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7);
+          pdf.setTextColor(75, 85, 99);
+          pdf.text(noteLines, margin + 2, cursorY + 3);
+          cursorY += noteHeight;
+        }
+
+        if (route.entries.length === 0) {
+          ensureSpace(13);
+          pdf.setDrawColor(215, 222, 231);
+          pdf.roundedRect(margin, cursorY, contentWidth, 10, 1.5, 1.5, "S");
+          pdf.setFont("helvetica", "italic");
+          pdf.setFontSize(8);
+          pdf.setTextColor(110, 120, 135);
+          pdf.text("Nenhum cliente cadastrado nesta rota.", margin + 3, cursorY + 6.5);
+          cursorY += 14;
+          return;
+        }
+
+        route.entries.forEach((entry, index) => {
+          const clientFields: { label: string; value: string }[] = [];
+
+          if (fields.service) clientFields.push({ label: "SERVIÇO / PRODUTO", value: entry.serviceDescription || "—" });
+          if (fields.budget) clientFields.push({ label: "ORÇAMENTO", value: entry.budgetNumber || "—" });
+          if (fields.phone) clientFields.push({ label: "TELEFONE", value: entry.phone || "—" });
+          if (fields.location) clientFields.push({ label: "LOCALIZAÇÃO", value: entry.locationLink || "—" });
+          if (fields.comanda) clientFields.push({ label: "COMANDA", value: entry.noComanda ? "Sem comanda" : entry.comanda || "—" });
+          if (fields.cooperativa) clientFields.push({ label: "COOPERATIVA", value: entry.cooperativaNome || "—" });
+          if (fields.paid) clientFields.push({ label: "PAGAMENTO", value: entry.pago ? "Pago" : "Não pago" });
+          if (fields.status) clientFields.push({ label: "STATUS", value: entry.status || "—" });
+          if (fields.observation) clientFields.push({ label: "OBSERVAÇÃO", value: entry.observation || "—" });
+
+          if (fields.extras) {
+            clientFields.push({
+              label: "ADICIONAIS",
+              value: entry.extras.length
+                ? entry.extras.map((extra) =>
+                    `${extra.description}${extra.status ? ` (${extra.status})` : ""}${extra.observation ? ` — ${extra.observation}` : ""}`
+                  ).join("\n")
+                : "—",
+            });
+          }
+
+          const columnGap = 4;
+          const cellWidth = (contentWidth - 10 - columnGap) / 2;
+          const preparedRows: {
+            items: { label: string; lines: string[] }[];
+            height: number;
+          }[] = [];
+
+          for (let i = 0; i < clientFields.length; i += 2) {
+            const items = clientFields.slice(i, i + 2).map((field) => ({
+              label: field.label,
+              lines: pdf.splitTextToSize(field.value, cellWidth - 4),
+            }));
+
+            const maxLines = Math.max(...items.map((item) => item.lines.length), 1);
+            preparedRows.push({
+              items,
+              height: 7 + maxLines * 3.2,
+            });
+          }
+
+          const cardHeight = 10 + preparedRows.reduce((sum, row) => sum + row.height, 0) + 3;
+          ensureSpace(cardHeight);
+
+
+          if (index > 0) {
+            pdf.setDrawColor(215, 220, 227);
+            pdf.setLineWidth(0.2);
+            pdf.line(margin + 3, cursorY, pageWidth - margin - 3, cursorY);
+          }
+
+          pdf.setFillColor(242, 244, 247);
+          pdf.rect(margin + 1, cursorY, contentWidth - 2, 9, "F");
+
+          pdf.setFont("helvetica", "bold");
+          pdf.setFontSize(8);
+          pdf.setTextColor(25, 43, 66);
+
+          const clientTitle = [
+            fields.position ? `CLIENTE ${String(index + 1).padStart(2, "0")}` : "",
+            fields.clientName ? entry.clientName : "",
+          ].filter(Boolean).join(" · ") || `CLIENTE ${String(index + 1).padStart(2, "0")}`;
+
+          pdf.text(clientTitle, margin + 3, cursorY + 6);
+
+          let fieldY = cursorY + 12;
+
+          preparedRows.forEach((row) => {
+            row.items.forEach((item, itemIndex) => {
+              const x = margin + 3 + itemIndex * (cellWidth + columnGap);
+
+              pdf.setFont("helvetica", "bold");
+              pdf.setFontSize(5.7);
+              pdf.setTextColor(105, 119, 137);
+              pdf.text(item.label, x, fieldY);
+
+              pdf.setFont("helvetica", "normal");
+              pdf.setFontSize(7);
+              pdf.setTextColor(40, 52, 69);
+              pdf.text(item.lines, x, fieldY + 3.5);
+            });
+
+            fieldY += row.height;
+          });
+
+          cursorY += cardHeight + 3;
+        });
+
+        cursorY += 5;
+
+        if (activeRouteSegments) {
+          const currentSegment = activeRouteSegments[activeRouteSegments.length - 1];
+          currentSegment.endY = cursorY;
+
+          const pageToRestore = pdf.getNumberOfPages();
+
+          activeRouteSegments.forEach((segment) => {
+            pdf.setPage(segment.page);
+            pdf.setDrawColor(195, 204, 215);
+            pdf.setLineWidth(0.35);
+
+            const segmentHeight = Math.max(5, segment.endY - segment.startY);
+            pdf.roundedRect(
+              margin,
+              segment.startY,
+              contentWidth,
+              segmentHeight,
+              1.5,
+              1.5,
+              "S"
+            );
+          });
+
+          pdf.setPage(pageToRestore);
+          activeRouteSegments = null;
+        }
+      });
+
+      const totalPages = pdf.getNumberOfPages();
+
+      for (let page = 1; page <= totalPages; page++) {
+        pdf.setPage(page);
+        drawPageFooter(page, totalPages);
+      }
+
+      const safeWeekName = (selectedWeek.label || selectedWeek.startDate)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9-]+/g, "-")
+        .replace(/^-|-$/g, "");
+
+      pdf.save(`agenda-logisticas-bill-${safeWeekName || selectedWeek.startDate}.pdf`);
+      setSuccess("PDF profissional da agenda gerado com sucesso.");
+    } catch (error) {
+      console.error("Erro ao gerar PDF da agenda:", error);
+      setError("Não foi possível gerar o PDF. Verifique o console para mais detalhes.");
+    }
+  }  function exportAgendaCsv() {
     if (!selectedWeek) return;
 
     const rows = [
@@ -845,11 +1318,6 @@ export default function AgendaPage() {
     if (/^https?:\/\//i.test(value)) return value;
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(value)}`;
   }
-  const totalRoutes = selectedWeek?.routes.length ?? 0;
-  const totalClients = selectedWeek?.routes.reduce((sum, route) => sum + route.entries.length, 0) ?? 0;
-  const occupiedSlots = selectedWeek?.routes.reduce(
-    (sum, route) => sum + route.entries.reduce((used, entry) => used + entry.slotsConsumed, 0), 0
-  ) ?? 0;
 
   return (
     <div className="space-y-6">
@@ -1009,33 +1477,15 @@ export default function AgendaPage() {
             </button>
           </section>
 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {[
-              { label: "Rotas", value: totalRoutes, icon: RouteIcon },
-              { label: "Clientes", value: totalClients, icon: Users },
-              { label: "Vagas ocupadas", value: occupiedSlots, icon: Truck },
-              { label: "Dias planejados", value: days.filter((day) => day.routes.length > 0).length, icon: CalendarDays },
-            ].map((item) => (
-              <div key={item.label} className="rounded-xl border bg-card p-4">
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="text-sm">{item.label}</span>
-                  <item.icon className="h-4 w-4" />
-                </div>
-                <div className="mt-2 text-2xl font-semibold tabular-nums">{item.value}</div>
-              </div>
-            ))}
-          </div>
-
           {selectedWeek.archived ? (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
               Esta semana está arquivada. As rotas e os clientes estão disponíveis apenas para consulta.
             </div>
           ) : null}
 
-          <div className="overflow-x-auto pb-3">
-            <div className="grid min-w-[1250px] grid-cols-5 gap-3">
+          <div className="space-y-4">
               {filteredDays.map((day) => (
-                <section key={day.date} className="min-w-0 rounded-xl border bg-card">
+                <section key={day.date} className="w-full min-w-0 rounded-xl border bg-card text-card-foreground">
                   <header className="flex items-center justify-between border-b p-3">
                     <div>
                       <h2 className="font-semibold">{day.label}</h2>
@@ -1070,7 +1520,7 @@ export default function AgendaPage() {
                                   onClick={() => openRouteForm(route)}
                                   disabled={selectedWeek.archived || saving}
                                   title="Editar rota"
-                                  className="rounded-md border px-2 py-1 text-[11px] hover:bg-muted disabled:opacity-40"
+                                  className="rounded-md border border-blue-300 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-950"
                                 >
                                   Editar
                                 </button>
@@ -1079,7 +1529,7 @@ export default function AgendaPage() {
                                   onClick={() => openWholeRouteTransfer(route)}
                                   disabled={selectedWeek.archived || saving || savingRouteMove}
                                   title="Transferir rota para outro dia"
-                                  className="rounded-md border px-2 py-1 text-[11px] hover:bg-muted disabled:opacity-40"
+                                  className="rounded-md border border-violet-300 px-2 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-30 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950"
                                 >
                                   Transferir dia
                                 </button>
@@ -1106,7 +1556,7 @@ export default function AgendaPage() {
                               </div>
                             </div>
 
-                            <div className="space-y-1.5 text-xs text-muted-foreground">
+                            <div className="space-y-1.5 text-[13px] font-medium text-foreground">
                               <div className="flex items-center gap-2">
                                 <Truck className="h-3.5 w-3.5 shrink-0" />
                                 <span>{route.vehicle?.placa || "Caminhão não definido"}</span>
@@ -1136,182 +1586,261 @@ export default function AgendaPage() {
                               </p>
                             </div>
 
-                            <div className="border-t pt-2">
-                              <div className="mb-2 flex items-center justify-between text-xs font-medium">
+                            <div className="border-t pt-3">
+                              <div className="mb-3 flex items-center justify-between text-sm font-semibold text-foreground">
                                 <span>Clientes</span>
-                                <span className="text-muted-foreground">{route.entries.length}</span>
+                                <span className="rounded-md bg-muted px-2 py-1 text-xs font-bold text-foreground">
+                                  {route.entries.length} cadastrado(s)
+                                </span>
                               </div>
+
                               {route.entries.length === 0 ? (
-                                <p className="text-xs text-muted-foreground">Nenhum cliente cadastrado.</p>
+                                <p className="rounded-lg border border-dashed p-5 text-center text-sm text-foreground">
+                                  Nenhum cliente cadastrado.
+                                </p>
                               ) : (
-                                <div className="space-y-2">
-                                  {route.entries.map((entry, index) => (
-                                    <div key={entry.id} className="rounded-md border bg-background p-2.5">
-                                      <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0">
-                                          <div className="truncate text-xs font-semibold">{entry.clientName}</div>
-                                          {entry.budgetNumber && (
-                                            <div className="text-[11px] text-muted-foreground">
-                                              Orçamento: {entry.budgetNumber}
+                                <div className="overflow-x-auto rounded-lg border border-border">
+                                  <table className="w-full min-w-[1050px] text-sm">
+                                    <thead className="bg-slate-100 text-left text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                                      <tr>
+                                        <th className="w-16 px-3 py-3 text-center border-r border-border">Pos.</th>
+                                        <th className="min-w-[220px] px-3 py-3 border-r border-border">Cliente / Serviço</th>
+                                        <th className="min-w-[145px] px-3 py-3 border-r border-border">Telefone</th>
+                                        <th className="min-w-[110px] px-3 py-3 text-center border-r border-border">Localização</th>
+                                        <th className="min-w-[190px] px-3 py-3 border-r border-border">Informações</th>
+                                        <th className="min-w-[190px] px-3 py-3 border-r border-border">Observação / Extras</th>
+                                        <th className="min-w-[230px] px-3 py-3 border-r border-border">Ações</th>
+                                      </tr>
+                                    </thead>
+
+                                    <tbody>
+                                      {route.entries.map((entry, index) => (
+                                        <tr
+                                          key={entry.id}
+                                          className="border-t border-border bg-background align-top text-foreground hover:bg-muted/30"
+                                        >
+                                          <td className="px-3 py-3 text-center border-r border-border">
+                                            <div className="font-bold tabular-nums text-foreground">
+                                              {String(index + 1).padStart(2, "0")}°
                                             </div>
-                                          )}
-                                        </div>
-                                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                                          {entry.slotsConsumed} vaga(s)
-                                        </span>
-                                      </div>
+                                            {entry.slotsConsumed > 1 && (
+                                              <span className="mt-1 inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                                                {entry.slotsConsumed} vagas
+                                              </span>
+                                            )}
+                                          </td>
 
-                                      <div className="mt-1.5 text-xs text-muted-foreground">
-                                        {entry.serviceDescription}
-                                      </div>
-
-                                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                                        <span className={`rounded px-1.5 py-0.5 ${
-                                          entry.status === "Fechado"
-                                            ? "bg-emerald-500/10 text-emerald-700"
-                                            : entry.status === "Pendente"
-                                              ? "bg-amber-500/10 text-amber-700"
-                                              : "bg-muted text-muted-foreground"
-                                        }`}>
-                                          {entry.status}
-                                        </span>
-                                        {entry.pago && <span className="text-emerald-600">Pago</span>}
-                                        {entry.noComanda && <span className="text-muted-foreground">Sem comanda</span>}
-                                        {entry.comanda && <span className="text-muted-foreground">Comanda: {entry.comanda}</span>}
-                                      </div>
-
-                                      {(entry.phone || entry.locationLink) && (
-                                        <div className="mt-2 flex flex-wrap gap-3 text-xs">
-                                          {entry.phone && (
-                                            <a
-                                              href={whatsappUrl(entry.phone)}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="font-medium text-emerald-600 hover:underline"
-                                            >
-                                              WhatsApp
-                                            </a>
-                                          )}
-                                          {entry.locationLink && (
-                                            <a
-                                              href={mapsUrl(entry.locationLink)}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="font-medium text-primary hover:underline"
-                                            >
-                                              Localização
-                                            </a>
-                                          )}
-                                        </div>
-                                      )}
-
-                                      {entry.observation && (
-                                        <p className="mt-2 line-clamp-3 text-[11px] text-muted-foreground">
-                                          Obs.: {entry.observation}
-                                        </p>
-                                      )}
-
-                                      {entry.extras && entry.extras.length > 0 && (
-                                        <div className="mt-2 space-y-1 rounded-md bg-muted/50 p-2">
-                                          <div className="text-[11px] font-semibold">Extras</div>
-                                          {entry.extras.map((extra) => (
-                                            <div key={extra.id} className="flex items-start justify-between gap-2 text-[11px]">
-                                              <div className="min-w-0">
-                                                <div>{extra.description}</div>
-                                                {extra.observation && (
-                                                  <div className="text-muted-foreground">{extra.observation}</div>
-                                                )}
-                                                <span className="text-muted-foreground">{extra.status}</span>
+                                          <td className="px-3 py-3 border-r border-border">
+                                            <div className="font-bold text-foreground">
+                                              {entry.clientName}
+                                            </div>
+                                            {entry.budgetNumber && (
+                                              <div className="mt-1 text-xs font-medium text-foreground/80">
+                                                Orçamento: {entry.budgetNumber}
                                               </div>
+                                            )}
+                                            <div className="mt-2 whitespace-normal break-words text-xs font-medium text-foreground">
+                                              {entry.serviceDescription}
+                                            </div>
+
+                                            {entry.extras && entry.extras.length > 0 && (
+                                              <div className="mt-2 space-y-1.5 pl-1">
+                                                {entry.extras.map((extra) => (
+                                                  <div key={extra.id} className="flex items-start gap-1.5 px-1 py-1 text-xs">
+                                                    <CornerDownRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                                    <div className="min-w-0 flex-1">
+                                                      <div className="font-semibold text-foreground">
+                                                        {extra.description}
+                                                      </div>
+                                                      <div className="mt-0.5 text-[11px] font-medium text-foreground/75">
+                                                        {extra.status}
+                                                      </div>
+                                                      {extra.observation && (
+                                                        <div className="mt-0.5 whitespace-pre-wrap text-[11px] text-foreground/70">
+                                                          {extra.observation}
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => void deleteExtra(extra)}
+                                                      disabled={selectedWeek.archived}
+                                                      title="Excluir extra"
+                                                      className="shrink-0 rounded p-1 text-red-600 hover:bg-red-100 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950"
+                                                    >
+                                                      <Trash2 className="h-3.5 w-3.5" />
+                                                    </button>
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            )}
+                                          </td>
+
+                                          <td className="whitespace-nowrap px-3 py-3 border-r border-border">
+                                            {entry.phone ? (
+                                              <a
+                                                href={whatsappUrl(entry.phone)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                                              >
+                                                {entry.phone}
+                                              </a>
+                                            ) : (
+                                              <span className="text-foreground/60">—</span>
+                                            )}
+                                          </td>
+
+                                          <td className="px-3 py-3 text-center border-r border-border">
+                                            {entry.locationLink ? (
+                                              <a
+                                                href={mapsUrl(entry.locationLink)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline dark:text-blue-400"
+                                              >
+                                                <MapPin className="h-3.5 w-3.5" />
+                                                Maps
+                                              </a>
+                                            ) : (
+                                              <span className="text-foreground/60">—</span>
+                                            )}
+                                          </td>
+
+                                          <td className="px-3 py-3 border-r border-border">
+                                            <div className="flex flex-wrap gap-1.5">
+                                              {entry.noComanda ? (
+                                                <span className="rounded bg-red-100 px-2 py-1 text-[10px] font-bold text-red-800 dark:bg-red-950 dark:text-red-300">
+                                                  SEM COMANDA
+                                                </span>
+                                              ) : entry.comanda ? (
+                                                <span className="rounded bg-green-100 px-2 py-1 text-[10px] font-bold text-green-800 dark:bg-green-950 dark:text-green-300">
+                                                  {entry.comanda}
+                                                </span>
+                                              ) : null}
+
+                                              {entry.cooperativaNome && (
+                                                <span className="rounded bg-red-100 px-2 py-1 text-[10px] font-bold text-red-800 dark:bg-red-950 dark:text-red-300">
+                                                  {entry.cooperativaNome}
+                                                </span>
+                                              )}
+
+                                              {entry.pago && (
+                                                <span className="rounded bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                                  PAGO
+                                                </span>
+                                              )}
+
+                                              {entry.status === "Reagendamento" && (
+                                                <span className="rounded bg-amber-200 px-2 py-1 text-[10px] font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                                                  REAGENDAMENTO
+                                                </span>
+                                              )}
+
+                                              {entry.status !== "Reagendamento" && entry.status !== "Normal" && (
+                                                <span className="rounded bg-slate-200 px-2 py-1 text-[10px] font-bold text-slate-800 dark:bg-slate-700 dark:text-slate-100">
+                                                  {entry.status.toUpperCase()}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </td>
+
+                                          <td className="px-3 py-3 border-r border-border">
+                                            {entry.observation ? (
+                                              <p className="whitespace-pre-wrap break-words text-xs text-foreground">
+                                                {entry.observation}
+                                              </p>
+                                            ) : (
+                                              <span className="text-xs text-foreground/60">—</span>
+                                            )}
+
+                                          </td>
+
+                                          <td className="px-3 py-3 border-r border-border">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                               <button
                                                 type="button"
-                                                onClick={() => void deleteExtra(extra)}
+                                                onClick={() => {
+                                                  setExtraEntryId(entry.id);
+                                                  setExtraDescription("");
+                                                  setExtraObservation("");
+                                                  setExtraStatus("Normal");
+                                                }}
+                                                disabled={route.closed || selectedWeek.archived}
+                                                className="rounded-md border border-emerald-200 bg-emerald-100 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-200 disabled:opacity-40 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900"
+                                              >
+                                                + Extra
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => openClientForm(route.id, entry)}
+                                                disabled={route.closed || selectedWeek.archived}
+                                                className="rounded-md border border-blue-300 px-2 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-950"
+                                              >
+                                                Editar
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setTransferEntryId(entry.id);
+                                                  setTransferRouteId("");
+                                                }}
+                                                disabled={route.closed || selectedWeek.archived}
+                                                className="rounded-md border border-violet-300 px-2 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-40 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950"
+                                              >
+                                                Transferir
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => void moveClient(entry, "up")}
+                                                disabled={route.closed || selectedWeek.archived || index === 0}
+                                                title="Mover para cima"
+                                                className="rounded-md border border-slate-300 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 disabled:opacity-30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                              >
+                                                ↑
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => void moveClient(entry, "down")}
+                                                disabled={route.closed || selectedWeek.archived || index === route.entries.length - 1}
+                                                title="Mover para baixo"
+                                                className="rounded-md border border-slate-300 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 disabled:opacity-30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                                              >
+                                                ↓
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() => void deleteClient(entry)}
                                                 disabled={selectedWeek.archived}
-                                                className="shrink-0 text-destructive hover:underline disabled:opacity-40"
+                                                className="ml-auto rounded-md border border-destructive/40 px-2 py-1.5 text-[11px] font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-40"
                                               >
                                                 Excluir
                                               </button>
                                             </div>
-                                          ))}
-                                        </div>
-                                      )}
-
-                                      <div className="mt-2 flex flex-wrap items-center gap-1 border-t pt-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setExtraEntryId(entry.id);
-                                            setExtraDescription("");
-                                            setExtraObservation("");
-                                            setExtraStatus("Normal");
-                                          }}
-                                          disabled={route.closed || selectedWeek.archived}
-                                          className="rounded px-2 py-1 text-[11px] font-medium text-primary hover:bg-primary/5 disabled:opacity-40"
-                                        >
-                                          + Extra
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => openClientForm(route.id, entry)}
-                                          disabled={route.closed || selectedWeek.archived}
-                                          className="rounded px-2 py-1 text-[11px] font-medium hover:bg-muted disabled:opacity-40"
-                                        >
-                                          Editar
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setTransferEntryId(entry.id);
-                                            setTransferRouteId("");
-                                          }}
-                                          disabled={route.closed || selectedWeek.archived}
-                                          className="rounded px-2 py-1 text-[11px] font-medium hover:bg-muted disabled:opacity-40"
-                                        >
-                                          Transferir
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void moveClient(entry, "up")}
-                                          disabled={route.closed || selectedWeek.archived || index === 0}
-                                          className="rounded px-2 py-1 text-[11px] hover:bg-muted disabled:opacity-30"
-                                          title="Mover para cima"
-                                        >
-                                          ↑
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void moveClient(entry, "down")}
-                                          disabled={route.closed || selectedWeek.archived || index === route.entries.length - 1}
-                                          className="rounded px-2 py-1 text-[11px] hover:bg-muted disabled:opacity-30"
-                                          title="Mover para baixo"
-                                        >
-                                          ↓
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => void deleteClient(entry)}
-                                          disabled={selectedWeek.archived}
-                                          className="ml-auto rounded px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40"
-                                        >
-                                          Excluir
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ))}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
                                 </div>
                               )}
+
                               {!route.closed && !selectedWeek.archived && (
                                 <button
                                   type="button"
                                   onClick={() => openClientForm(route.id)}
-                                  className="mt-3 flex w-full items-center justify-center gap-1 rounded-md border border-dashed px-2 py-2 text-xs font-medium text-primary hover:bg-primary/5"
+                                  className="mt-3 flex w-full items-center justify-center gap-1 rounded-md border border-dashed px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5"
                                 >
-                                  <Plus className="h-3.5 w-3.5" />
+                                  <Plus className="h-4 w-4" />
                                   Adicionar cliente
                                 </button>
                               )}
-                            </div>
-                          </div>
+                            </div>                          </div>
                           <div className="border-t bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                             {route.closed ? "Rota fechada" : "Rota aberta"}
                           </div>
@@ -1321,7 +1850,7 @@ export default function AgendaPage() {
 
                     {day.routes.length === 0 && (
                       <div className="rounded-lg border border-dashed p-5 text-center">
-                        <Truck className="mx-auto h-6 w-6 text-muted-foreground/60" />
+                        <Truck className="mx-auto h-6 w-6 text-muted-foreground" />
                         <p className="mt-2 text-xs text-muted-foreground">Nenhuma rota neste dia.</p>
                       </div>
                     )}
@@ -1339,14 +1868,13 @@ export default function AgendaPage() {
                   </div>
                 </section>
               ))}
-            </div>
           </div>
         </>
       )}
 
       {!loading && !selectedWeek && (
         <div className="rounded-xl border border-dashed bg-card p-12 text-center">
-          <CalendarDays className="mx-auto h-10 w-10 text-muted-foreground/50" />
+          <CalendarDays className="mx-auto h-10 w-10 text-muted-foreground" />
           <h2 className="mt-4 font-semibold">Nenhuma semana cadastrada</h2>
           <p className="mt-1 text-sm text-muted-foreground">Crie uma semana para começar a organizar as rotas.</p>
           <button
@@ -1848,27 +2376,46 @@ export default function AgendaPage() {
             </div>
 
             <p className="text-sm text-muted-foreground">
-              Todos os clientes, extras, motoristas, caminhão e demais dados
-              permanecerão vinculados à rota. Somente o dia será alterado.
+              A rota será transferida com todos os clientes, extras, motoristas, caminhão e demais dados preservados.
             </p>
+
+            <div>
+              <label className={labelClass}>Semana de destino *</label>
+              <select
+                required
+                value={transferWholeRouteWeekId}
+                onChange={(event) => {
+                  const nextWeek = weeks.find((week) => week.id === event.target.value);
+                  setTransferWholeRouteWeekId(event.target.value);
+                  if (nextWeek) setTransferWholeRouteDate(nextWeek.startDate);
+                }}
+                className={fieldClass}
+              >
+                <option value="">Selecione uma semana</option>
+                {weeks.filter((week) => !week.archived).map((week) => (
+                  <option key={week.id} value={week.id}>
+                    {week.label || `Semana de ${formatDate(week.startDate)}`} — {formatDate(week.startDate)} a {formatDate(addDays(week.startDate, 4))}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <div>
               <label className={labelClass}>Novo dia da rota *</label>
               <input
                 type="date"
                 required
-                min={selectedWeek.startDate}
-                max={addDays(selectedWeek.startDate, 4)}
+                min={weeks.find((week) => week.id === transferWholeRouteWeekId)?.startDate || undefined}
+                max={weeks.find((week) => week.id === transferWholeRouteWeekId) ? addDays(weeks.find((week) => week.id === transferWholeRouteWeekId)!.startDate, 4) : undefined}
                 value={transferWholeRouteDate}
                 onChange={(event) => setTransferWholeRouteDate(event.target.value)}
                 className={fieldClass}
+                disabled={!transferWholeRouteWeekId}
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                Escolha uma data de segunda a sexta dentro desta semana.
+                Escolha um dia de segunda a sexta da semana selecionada.
               </p>
-            </div>
-
-            <div className="flex justify-end gap-2 border-t pt-3">
+            </div><div className="flex justify-end gap-2 border-t pt-3">
               <button
                 type="button"
                 onClick={() => setTransferWholeRouteId("")}
@@ -1938,6 +2485,102 @@ export default function AgendaPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {showPrintModal && selectedWeek && (
+        <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">Configurar impressão</h2>
+                <p className="text-sm text-muted-foreground">
+                  Escolha o período e as informações que aparecerão na agenda.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(false)}
+                className="rounded-md p-2 hover:bg-muted"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className={labelClass}>Data para imprimir</label>
+              <select
+                value={printDate}
+                onChange={(event) => setPrintDate(event.target.value)}
+                className={fieldClass}
+              >
+                <option value="all">Semana inteira</option>
+                {days.map((day) => (
+                  <option key={day.date} value={day.date}>
+                    {day.label} — {formatDate(day.date)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium">Informações dos clientes</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allSelected = printFieldOptions.every(({ key }) => printFields[key]);
+                    setPrintFields(Object.fromEntries(
+                      printFieldOptions.map(({ key }) => [key, !allSelected])
+                    ) as Record<PrintField, boolean>);
+                  }}
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  {printFieldOptions.every(({ key }) => printFields[key]) ? "Desmarcar todos" : "Selecionar todos"}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-2">
+                {printFieldOptions.map(({ key, label }) => (
+                  <label key={key} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={printFields[key]}
+                      onChange={(event) =>
+                        setPrintFields((current) => ({
+                          ...current,
+                          [key]: event.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 rounded"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                A logo, o nome da agenda, a data, a região e a identificação da rota serão incluídos automaticamente.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(false)}
+                className="rounded-lg border px-4 py-2 text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmPrintAgenda}
+                disabled={!Object.values(printFields).some(Boolean)}
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
+              >
+                Imprimir agenda
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

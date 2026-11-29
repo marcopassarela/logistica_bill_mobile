@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, verifyAdminPassword } from "@/lib/auth";
 import { requirePermission } from "@/lib/authorization";
 import { publishDataChanged } from "@/lib/realtime";
 import { z } from "zod";
 
 type Context = { params: Promise<{ id: string }> };
+
+const deleteSchema = z.object({
+  password: z.string().min(1),
+});
 
 const updateSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -152,12 +156,24 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: Context) {
+export async function DELETE(req: NextRequest, { params }: Context) {
   const { user, response } = await requirePermission("agenda.excluir");
   if (response) return response;
   if (!user) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
 
   try {
+    const parsed = deleteSchema.safeParse(await req.json());
+
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Informe a senha de administrador." }, { status: 400 });
+    }
+
+    const validPassword = await verifyAdminPassword(parsed.data.password);
+
+    if (!validPassword) {
+      return NextResponse.json({ error: "Senha de administrador incorreta." }, { status: 403 });
+    }
+
     const { id } = await params;
     const existing = await prisma.agendaRoute.findUnique({
       where: { id },
@@ -170,18 +186,19 @@ export async function DELETE(_req: NextRequest, { params }: Context) {
     if (!existing) {
       return NextResponse.json({ error: "Rota não encontrada." }, { status: 404 });
     }
+
     if (existing.week.archived) {
       return NextResponse.json({ error: "A semana está arquivada." }, { status: 409 });
     }
-    if (existing._count.entries > 0) {
-      return NextResponse.json(
-        { error: "Esta rota possui clientes cadastrados. Transfira ou remova os clientes antes de excluí-la." },
-        { status: 409 }
-      );
-    }
 
     await prisma.$transaction(async (tx) => {
-      await tx.agendaRoute.delete({ where: { id } });
+      await tx.agendaEntry.deleteMany({
+        where: { routeId: id },
+      });
+
+      await tx.agendaRoute.delete({
+        where: { id },
+      });
 
       await tx.auditLog.create({
         data: {
@@ -193,15 +210,20 @@ export async function DELETE(_req: NextRequest, { params }: Context) {
             date: existing.date,
             regionCode: existing.regionCode,
             routeLabel: existing.routeLabel,
+            clientsDeleted: existing._count.entries,
+            administratorPasswordConfirmed: true,
           },
         },
       });
     });
 
     await publishDataChanged("agenda");
-    return NextResponse.json({ success: true });
+    return NextResponse.json({
+      success: true,
+      clientsDeleted: existing._count.entries,
+    });
   } catch (error) {
     console.error("Erro ao excluir rota da Agenda:", error);
-    return NextResponse.json({ error: "Não foi possível excluir a rota." }, { status: 500 });
+    return NextResponse.json({ error: "Não foi possível excluir a rota e seus clientes." }, { status: 500 });
   }
 }

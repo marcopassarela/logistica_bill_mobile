@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import jsPDF from "jspdf";
+import { Logo } from "@/components/layout/Logo";
 import {
   CalendarDays, Plus, RefreshCw, Truck, Users, MapPin,
   ChevronDown, Lock, Unlock, X, Trash2,
@@ -109,7 +109,12 @@ type PrintField =
   | "status"
   | "observation"
   | "extras"
-  | "drivers";
+  | "drivers"
+  | "route"
+  | "vehicle"
+  | "capacity"
+  | "routeStatus"
+  | "routeNotes";
 
 const printFieldOptions: { key: PrintField; label: string }[] = [
   { key: "position", label: "Número do cliente" },
@@ -125,6 +130,11 @@ const printFieldOptions: { key: PrintField; label: string }[] = [
   { key: "observation", label: "Observação" },
   { key: "extras", label: "Extras e observações dos extras" },
   { key: "drivers", label: "Motorista e ajudante" },
+  { key: "route", label: "Destino / identificação da rota" },
+  { key: "vehicle", label: "Caminhão / placa" },
+  { key: "capacity", label: "Capacidade da rota" },
+  { key: "routeStatus", label: "Status da rota" },
+  { key: "routeNotes", label: "Observações da rota" },
 ];
 
 const fieldClass =
@@ -205,6 +215,7 @@ export default function AgendaPage() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printRequested, setPrintRequested] = useState(false);
   const [printDate, setPrintDate] = useState("all");
   const [printFields, setPrintFields] = useState<Record<PrintField, boolean>>({
     position: true,
@@ -220,6 +231,11 @@ export default function AgendaPage() {
     observation: true,
     extras: true,
     drivers: true,
+    route: true,
+    vehicle: true,
+    capacity: true,
+    routeStatus: true,
+    routeNotes: true,
   });
 const [extraEntryId, setExtraEntryId] = useState("");
   const [extraDescription, setExtraDescription] = useState("");
@@ -232,6 +248,10 @@ const [extraEntryId, setExtraEntryId] = useState("");
   const [showDeleteWeek, setShowDeleteWeek] = useState(false);
   const [deleteWeekPassword, setDeleteWeekPassword] = useState("");
   const [savingWeekAction, setSavingWeekAction] = useState(false);
+
+  const [routeToDelete, setRouteToDelete] = useState<AgendaRoute | null>(null);
+  const [deleteRoutePassword, setDeleteRoutePassword] = useState("");
+  const [savingRouteDelete, setSavingRouteDelete] = useState(false);
 
 const load = useCallback(async () => {
     setLoading(true);
@@ -298,6 +318,16 @@ const load = useCallback(async () => {
     [weeks, selectedWeekId]
   );
 
+  useEffect(() => {
+    if (!printRequested) return;
+
+    const timeout = window.setTimeout(() => {
+      window.print();
+      setPrintRequested(false);
+    }, 300);
+
+    return () => window.clearTimeout(timeout);
+  }, [printRequested]);
   const days = useMemo(() => {
     if (!selectedWeek) return [];
     return Array.from({ length: 5 }, (_, index) => {
@@ -533,38 +563,48 @@ const load = useCallback(async () => {
     }
   }
 
-  async function deleteRoute(route: AgendaRoute) {
-    if (route.entries.length > 0) {
-      setError("Transfira ou remova os clientes antes de excluir esta rota.");
-      return;
-    }
+  function deleteRoute(route: AgendaRoute) {
+    setRouteToDelete(route);
+    setDeleteRoutePassword("");
+    setError("");
+    setSuccess("");
+  }
 
-    if (!window.confirm(`Excluir a rota ${route.regionCode} de ${formatDate(route.date)}?`)) {
-      return;
-    }
+  async function confirmDeleteRoute(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
 
-    setSaving(true);
+    if (!routeToDelete || !deleteRoutePassword.trim()) return;
+
+    const route = routeToDelete;
+    const clientCount = route.entries.length;
+
+    setSavingRouteDelete(true);
     setError("");
     setSuccess("");
 
     try {
       const response = await fetch(`/api/agenda/routes/${route.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deleteRoutePassword }),
       });
+
       const data = await response.json();
+
       if (!response.ok) {
         throw new Error(errorMessage(data, "Não foi possível excluir a rota."));
       }
 
-      setSuccess("Rota excluída com sucesso.");
+      setRouteToDelete(null);
+      setDeleteRoutePassword("");
+      setSuccess(`Rota excluída com sucesso. ${clientCount} cliente(s) removido(s).`);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao excluir rota.");
     } finally {
-      setSaving(false);
+      setSavingRouteDelete(false);
     }
   }
-
   function openWholeRouteTransfer(route: AgendaRoute) {
     setTransferWholeRouteId(route.id);
     setError("");
@@ -830,7 +870,7 @@ const load = useCallback(async () => {
     setShowPrintModal(true);
   }
 
-  async function confirmPrintAgenda() {
+  function confirmPrintAgenda() {
     if (!selectedWeek) return;
 
     if (!Object.values(printFields).some(Boolean)) {
@@ -838,422 +878,21 @@ const load = useCallback(async () => {
       return;
     }
 
-    try {
-      setError("");
-      setShowPrintModal(false);
-
-      const fields = { ...printFields };
-      const routes = selectedWeek.routes
-        .filter((route) => printDate === "all" || route.date === printDate)
-        .sort((a, b) => a.date.localeCompare(b.date) || a.regionCode.localeCompare(b.regionCode));
-
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-        compress: true,
-      });
-
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const margin = 10;
-      const contentWidth = pageWidth - margin * 2;
-      const issuedText = new Date().toLocaleString("pt-BR");
-      const periodText = printDate === "all"
-        ? `${formatDate(selectedWeek.startDate)} a ${formatDate(addDays(selectedWeek.startDate, 4))}`
-        : formatDate(printDate);
-
-      let logoData: string | null = null;
-
-      try {
-        const response = await fetch("/logo.png");
-        if (response.ok) {
-          const blob = await response.blob();
-          logoData = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () => reject(new Error("Falha ao carregar a logo."));
-            reader.readAsDataURL(blob);
-          });
-        }
-      } catch (logoError) {
-        console.warn("Não foi possível carregar a logo no PDF:", logoError);
-      }
-
-      pdf.setProperties({
-        title: "Agenda de Serviços - Logísticas Bill",
-        subject: `Agenda ${selectedWeek.label || periodText}`,
-        author: "Logísticas Bill",
-        creator: "Logísticas Bill",
-      });
-
-      const drawPageHeader = () => {
-        pdf.setFillColor(255, 255, 255);
-        pdf.rect(0, 0, pageWidth, 34, "F");
-
-        if (logoData) {
-          try {
-            const props = pdf.getImageProperties(logoData);
-            const maxWidth = 31;
-            const maxHeight = 23;
-            const scale = Math.min(maxWidth / props.width, maxHeight / props.height);
-            const imageWidth = props.width * scale;
-            const imageHeight = props.height * scale;
-
-
-            pdf.addImage(
-              logoData,
-              "PNG",
-              margin + (35 - imageWidth) / 2,
-              5 + (24 - imageHeight) / 2,
-              imageWidth,
-              imageHeight,
-              undefined,
-              "FAST"
-            );
-          } catch (imageError) {
-            console.warn("Erro ao inserir a logo no PDF:", imageError);
-          }
-        }
-
-        const textX = logoData ? margin + 40 : margin;
-
-        pdf.setTextColor(35, 48, 65);
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(14);
-        pdf.text("LOGÍSTICAS BILL", textX, 12);
-
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7);
-        pdf.text("PLANEJAMENTO OPERACIONAL DE SERVIÇOS E ROTAS", textX, 18);
-
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(9);
-        pdf.text("AGENDA DE SERVIÇOS", pageWidth - margin, 12, { align: "right" });
-
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7);
-        pdf.text(`Período: ${periodText}`, pageWidth - margin, 19, { align: "right" });
-
-        pdf.setTextColor(55, 65, 81);
-        pdf.setFontSize(7);
-        pdf.text(
-          `Semana: ${selectedWeek.label || `Semana de ${formatDate(selectedWeek.startDate)}`}`,
-          margin,
-          40
-        );
-        pdf.text(`Emitido em: ${issuedText}`, pageWidth - margin, 40, { align: "right" });
-      };
-
-      const drawPageFooter = (pageNumber: number, totalPages: number) => {
-        pdf.setDrawColor(210, 218, 228);
-        pdf.setLineWidth(0.25);
-        pdf.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
-
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(7);
-        pdf.setTextColor(110, 120, 135);
-        pdf.text("LOGÍSTICAS BILL · DOCUMENTO PARA USO OPERACIONAL", margin, pageHeight - 7);
-        pdf.text(`Página ${pageNumber} de ${totalPages}`, pageWidth - margin, pageHeight - 7, {
-          align: "right",
-        });
-      };
-
-      drawPageHeader();
-      let cursorY = 46;
-
-      let activeRouteSegments: {
-        page: number;
-        startY: number;
-        endY: number;
-      }[] | null = null;
-
-      const newPage = () => {
-        if (activeRouteSegments) {
-          const currentSegment = activeRouteSegments[activeRouteSegments.length - 1];
-          currentSegment.endY = pageHeight - 15;
-        }
-
-        pdf.addPage();
-        drawPageHeader();
-        cursorY = 46;
-
-        if (activeRouteSegments) {
-          activeRouteSegments.push({
-            page: pdf.getNumberOfPages(),
-            startY: cursorY,
-            endY: cursorY,
-          });
-        }
-      };
-
-      const ensureSpace = (height: number) => {
-        if (cursorY + height > pageHeight - 16) {
-          newPage();
-        }
-      };
-
-      if (routes.length === 0) {
-        pdf.setFont("helvetica", "normal");
-        pdf.setFontSize(10);
-        pdf.setTextColor(90, 100, 115);
-        pdf.text("Nenhuma rota encontrada para o período selecionado.", margin, cursorY);
-      }
-
-      routes.forEach((route) => {
-        ensureSpace(43);
-
-        activeRouteSegments = [{
-          page: pdf.getNumberOfPages(),
-          startY: cursorY,
-          endY: cursorY,
-        }];
-
-        const usedSlots = route.entries.reduce(
-          (sum, entry) => sum + entry.slotsConsumed,
-          0
-        );
-
-        const routeTitle = `${route.regionCode}${route.routeLabel ? ` — ${route.routeLabel}` : ""}`;
-
-        pdf.setFillColor(241, 245, 249);
-        pdf.roundedRect(margin, cursorY, contentWidth, 10, 2, 2, "F");
-
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(10);
-        pdf.setTextColor(25, 43, 66);
-        pdf.text(routeTitle, margin + 3, cursorY + 6.5);
-
-        pdf.setFontSize(7);
-        pdf.setTextColor(
-          route.closed ? 160 : 45,
-          route.closed ? 65 : 105,
-          route.closed ? 65 : 75
-        );
-        pdf.text(
-          route.closed ? "ROTA FECHADA" : "ROTA ABERTA",
-          pageWidth - margin - 3,
-          cursorY + 6.5,
-          { align: "right" }
-        );
-
-        cursorY += 13;
-
-        const metadata: { label: string; value: string }[] = [
-          { label: "DATA", value: formatDate(route.date) },
-          { label: "CAMINHÃO", value: route.vehicle?.placa || "Não informado" },
-          {
-            label: "CAPACIDADE",
-            value: route.totalSlots > 0
-              ? `${usedSlots}/${route.totalSlots} vagas`
-              : `${usedSlots} vagas`,
-          },
-          { label: "CLIENTES", value: String(route.entries.length) },
-        ];
-
-        if (fields.drivers) {
-          metadata.push(
-            { label: "MOTORISTA", value: route.driver?.nome || "Não informado" },
-            { label: "AJUDANTE", value: route.secondDriver?.nome || "Não informado" }
-          );
-        }
-
-        const metaGap = 2;
-        const metaWidth = (contentWidth - metaGap) / 2;
-
-        for (let i = 0; i < metadata.length; i += 2) {
-          const row = metadata.slice(i, i + 2);
-          ensureSpace(14);
-
-          row.forEach((item, index) => {
-            const x = margin + index * (metaWidth + metaGap);
-
-            pdf.setDrawColor(215, 222, 231);
-            pdf.setFillColor(255, 255, 255);
-            pdf.roundedRect(x, cursorY, metaWidth, 12, 1.2, 1.2, "FD");
-
-            pdf.setFont("helvetica", "bold");
-            pdf.setFontSize(5.8);
-            pdf.setTextColor(105, 119, 137);
-            pdf.text(item.label, x + 2, cursorY + 4);
-
-            pdf.setFontSize(7);
-            pdf.setTextColor(35, 48, 65);
-            const valueLines = pdf.splitTextToSize(item.value, metaWidth - 4);
-            pdf.text(valueLines.slice(0, 2), x + 2, cursorY + 8);
-          });
-
-          cursorY += 14;
-        }
-
-        if (route.notes) {
-          const noteLines = pdf.splitTextToSize(
-            `Observações da rota: ${route.notes}`,
-            contentWidth - 4
-          );
-          const noteHeight = noteLines.length * 3.5 + 5;
-          ensureSpace(noteHeight);
-
-          pdf.setFont("helvetica", "normal");
-          pdf.setFontSize(7);
-          pdf.setTextColor(75, 85, 99);
-          pdf.text(noteLines, margin + 2, cursorY + 3);
-          cursorY += noteHeight;
-        }
-
-        if (route.entries.length === 0) {
-          ensureSpace(13);
-          pdf.setDrawColor(215, 222, 231);
-          pdf.roundedRect(margin, cursorY, contentWidth, 10, 1.5, 1.5, "S");
-          pdf.setFont("helvetica", "italic");
-          pdf.setFontSize(8);
-          pdf.setTextColor(110, 120, 135);
-          pdf.text("Nenhum cliente cadastrado nesta rota.", margin + 3, cursorY + 6.5);
-          cursorY += 14;
-          return;
-        }
-
-        route.entries.forEach((entry, index) => {
-          const clientFields: { label: string; value: string }[] = [];
-
-          if (fields.service) clientFields.push({ label: "SERVIÇO / PRODUTO", value: entry.serviceDescription || "—" });
-          if (fields.budget) clientFields.push({ label: "ORÇAMENTO", value: entry.budgetNumber || "—" });
-          if (fields.phone) clientFields.push({ label: "TELEFONE", value: entry.phone || "—" });
-          if (fields.location) clientFields.push({ label: "LOCALIZAÇÃO", value: entry.locationLink || "—" });
-          if (fields.comanda) clientFields.push({ label: "COMANDA", value: entry.noComanda ? "Sem comanda" : entry.comanda || "—" });
-          if (fields.cooperativa) clientFields.push({ label: "COOPERATIVA", value: entry.cooperativaNome || "—" });
-          if (fields.paid) clientFields.push({ label: "PAGAMENTO", value: entry.pago ? "Pago" : "Não pago" });
-          if (fields.status) clientFields.push({ label: "STATUS", value: entry.status || "—" });
-          if (fields.observation) clientFields.push({ label: "OBSERVAÇÃO", value: entry.observation || "—" });
-
-          if (fields.extras) {
-            clientFields.push({
-              label: "ADICIONAIS",
-              value: entry.extras.length
-                ? entry.extras.map((extra) =>
-                    `${extra.description}${extra.status ? ` (${extra.status})` : ""}${extra.observation ? ` — ${extra.observation}` : ""}`
-                  ).join("\n")
-                : "—",
-            });
-          }
-
-          const columnGap = 4;
-          const cellWidth = (contentWidth - 10 - columnGap) / 2;
-          const preparedRows: {
-            items: { label: string; lines: string[] }[];
-            height: number;
-          }[] = [];
-
-          for (let i = 0; i < clientFields.length; i += 2) {
-            const items = clientFields.slice(i, i + 2).map((field) => ({
-              label: field.label,
-              lines: pdf.splitTextToSize(field.value, cellWidth - 4),
-            }));
-
-            const maxLines = Math.max(...items.map((item) => item.lines.length), 1);
-            preparedRows.push({
-              items,
-              height: 7 + maxLines * 3.2,
-            });
-          }
-
-          const cardHeight = 10 + preparedRows.reduce((sum, row) => sum + row.height, 0) + 3;
-          ensureSpace(cardHeight);
-
-
-          if (index > 0) {
-            pdf.setDrawColor(215, 220, 227);
-            pdf.setLineWidth(0.2);
-            pdf.line(margin + 3, cursorY, pageWidth - margin - 3, cursorY);
-          }
-
-          pdf.setFillColor(242, 244, 247);
-          pdf.rect(margin + 1, cursorY, contentWidth - 2, 9, "F");
-
-          pdf.setFont("helvetica", "bold");
-          pdf.setFontSize(8);
-          pdf.setTextColor(25, 43, 66);
-
-          const clientTitle = [
-            fields.position ? `CLIENTE ${String(index + 1).padStart(2, "0")}` : "",
-            fields.clientName ? entry.clientName : "",
-          ].filter(Boolean).join(" · ") || `CLIENTE ${String(index + 1).padStart(2, "0")}`;
-
-          pdf.text(clientTitle, margin + 3, cursorY + 6);
-
-          let fieldY = cursorY + 12;
-
-          preparedRows.forEach((row) => {
-            row.items.forEach((item, itemIndex) => {
-              const x = margin + 3 + itemIndex * (cellWidth + columnGap);
-
-              pdf.setFont("helvetica", "bold");
-              pdf.setFontSize(5.7);
-              pdf.setTextColor(105, 119, 137);
-              pdf.text(item.label, x, fieldY);
-
-              pdf.setFont("helvetica", "normal");
-              pdf.setFontSize(7);
-              pdf.setTextColor(40, 52, 69);
-              pdf.text(item.lines, x, fieldY + 3.5);
-            });
-
-            fieldY += row.height;
-          });
-
-          cursorY += cardHeight + 3;
-        });
-
-        cursorY += 5;
-
-        if (activeRouteSegments) {
-          const currentSegment = activeRouteSegments[activeRouteSegments.length - 1];
-          currentSegment.endY = cursorY;
-
-          const pageToRestore = pdf.getNumberOfPages();
-
-          activeRouteSegments.forEach((segment) => {
-            pdf.setPage(segment.page);
-            pdf.setDrawColor(195, 204, 215);
-            pdf.setLineWidth(0.35);
-
-            const segmentHeight = Math.max(5, segment.endY - segment.startY);
-            pdf.roundedRect(
-              margin,
-              segment.startY,
-              contentWidth,
-              segmentHeight,
-              1.5,
-              1.5,
-              "S"
-            );
-          });
-
-          pdf.setPage(pageToRestore);
-          activeRouteSegments = null;
-        }
-      });
-
-      const totalPages = pdf.getNumberOfPages();
-
-      for (let page = 1; page <= totalPages; page++) {
-        pdf.setPage(page);
-        drawPageFooter(page, totalPages);
-      }
-
-      const safeWeekName = (selectedWeek.label || selectedWeek.startDate)
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-zA-Z0-9-]+/g, "-")
-        .replace(/^-|-$/g, "");
-
-      pdf.save(`agenda-logisticas-bill-${safeWeekName || selectedWeek.startDate}.pdf`);
-      setSuccess("PDF profissional da agenda gerado com sucesso.");
-    } catch (error) {
-      console.error("Erro ao gerar PDF da agenda:", error);
-      setError("Não foi possível gerar o PDF. Verifique o console para mais detalhes.");
+    const hasRoutes = selectedWeek.routes.some(
+      (route) => printDate === "all" || route.date === printDate
+    );
+
+    if (!hasRoutes) {
+      setError("Não existem rotas para o período selecionado.");
+      return;
     }
-  }  function exportAgendaCsv() {
+
+    setError("");
+    setSuccess("");
+    setShowPrintModal(false);
+    setPrintRequested(true);
+  }
+  function exportAgendaCsv() {
     if (!selectedWeek) return;
 
     const rows = [
@@ -1323,8 +962,8 @@ const load = useCallback(async () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <CalendarDays className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <CalendarDays className="h-6 w-6" strokeWidth={2.2} />
           </div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
@@ -1536,8 +1175,8 @@ const load = useCallback(async () => {
                                 <button
                                   type="button"
                                   onClick={() => void deleteRoute(route)}
-                                  disabled={selectedWeek.archived || saving || route.entries.length > 0}
-                                  title={route.entries.length > 0 ? "Remova os clientes antes de excluir" : "Excluir rota"}
+                                  disabled={selectedWeek.archived || saving}
+                                  title="Excluir rota com confirmação da senha do administrador"
                                   className="rounded-md border border-destructive/40 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5 disabled:opacity-30"
                                 >
                                   Excluir
@@ -1978,6 +1617,77 @@ const load = useCallback(async () => {
         </div>
       )}
 
+      {routeToDelete && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={confirmDeleteRoute}
+            className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-destructive">Excluir rota</h2>
+              <button
+                type="button"
+                disabled={savingRouteDelete}
+                onClick={() => {
+                  setRouteToDelete(null);
+                  setDeleteRoutePassword("");
+                }}
+                className="rounded-md p-1 hover:bg-muted disabled:opacity-50"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p className="font-medium">Atenção: esta ação é permanente.</p>
+              <p className="mt-1 text-muted-foreground">
+                A rota <strong>{routeToDelete.regionCode}</strong>, de{" "}
+                {formatDate(routeToDelete.date)}, será excluída junto com todos
+                os seus clientes vinculados.
+              </p>
+              <p className="mt-2 font-semibold text-destructive">
+                {routeToDelete.entries.length} cliente(s) serão removidos.
+              </p>
+            </div>
+
+            <div>
+              <label className={labelClass}>Senha de administrador *</label>
+              <input
+                type="password"
+                required
+                autoFocus
+                autoComplete="current-password"
+                value={deleteRoutePassword}
+                onChange={(event) => setDeleteRoutePassword(event.target.value)}
+                className={fieldClass}
+                placeholder="Digite a senha de administrador"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button
+                type="button"
+                disabled={savingRouteDelete}
+                onClick={() => {
+                  setRouteToDelete(null);
+                  setDeleteRoutePassword("");
+                }}
+                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingRouteDelete || !deleteRoutePassword.trim()}
+                className="rounded-lg bg-destructive px-4 py-2 text-sm text-white disabled:opacity-50"
+              >
+                {savingRouteDelete ? "Excluindo..." : "Excluir rota"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {showDeleteWeek && selectedWeek && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
@@ -2487,6 +2197,199 @@ const load = useCallback(async () => {
           </form>
         </div>
       )}
+      {printRequested && selectedWeek && (
+        <section id="agenda-print" className="agenda-print-only">
+          <header className="agenda-print-header">
+            <div className="agenda-print-brand">
+              <Logo className="h-14 w-14 shrink-0" />
+              <div>
+                <h1>Logísticas Bill</h1>
+                <p>Controle Operacional</p>
+              </div>
+            </div>
+
+            <div className="agenda-print-heading">
+              <h2>Agenda</h2>
+              <p>Planejamento semanal de rotas e clientes</p>
+            </div>
+
+            <div className="agenda-print-summary">
+              <div>
+                <span>Documento</span>
+                <strong>Agenda</strong>
+              </div>
+              <div>
+                <span>Período</span>
+                <strong>
+                  {printDate === "all"
+                    ? `${formatDate(selectedWeek.startDate)} a ${formatDate(addDays(selectedWeek.startDate, 4))}`
+                    : formatDate(printDate)}
+                </strong>
+              </div>
+              <div>
+                <span>Semana</span>
+                <strong>
+                  {selectedWeek.label || `Semana de ${formatDate(selectedWeek.startDate)}`}
+                </strong>
+              </div>
+              <div>
+                <span>Emissão</span>
+                <strong>{new Date().toLocaleString("pt-BR")}</strong>
+              </div>
+            </div>
+          </header>
+
+          <div className="agenda-print-content">
+            {selectedWeek.routes
+              .filter((route) => printDate === "all" || route.date === printDate)
+              .sort((a, b) =>
+                a.date.localeCompare(b.date) ||
+                a.regionCode.localeCompare(b.regionCode)
+              )
+              .map((route) => {
+                const usedSlots = route.entries.reduce(
+                  (sum, entry) => sum + (entry.slotsConsumed || 1),
+                  0
+                );
+
+                return (
+                  <section className="agenda-print-route" key={route.id}>
+                    <div className="agenda-print-route-heading">
+                      <div>
+                        <span className="agenda-print-eyebrow">
+                          {formatDate(route.date)}
+                        </span>
+                        {printFields.route && (
+                          <h3>
+                            Rota {route.regionCode}
+                            {route.routeLabel ? ` · ${route.routeLabel}` : ""}
+                          </h3>
+                        )}
+                      </div>
+                      {printFields.routeStatus && (
+                        <span className="agenda-print-status">
+                          {route.closed ? "FECHADA" : "ABERTA"}
+                        </span>
+                      )}
+                    </div>
+
+                    {(printFields.vehicle ||
+                      printFields.capacity ||
+                      printFields.drivers ||
+                      (printFields.routeNotes && route.notes)) && (
+                      <div className="agenda-print-route-info">
+                        {printFields.vehicle && (
+                          <div>
+                            <span>Caminhão</span>
+                            <strong>{route.vehicle?.placa || "Não informado"}</strong>
+                          </div>
+                        )}
+
+                        {printFields.capacity && (
+                          <div>
+                            <span>Capacidade</span>
+                            <strong>
+                              {route.totalSlots > 0
+                                ? `${usedSlots}/${route.totalSlots} vagas`
+                                : `${usedSlots} vagas`}
+                            </strong>
+                          </div>
+                        )}
+
+                        {printFields.drivers && (
+                          <>
+                            <div>
+                              <span>Motorista</span>
+                              <strong>{route.driver?.nome || "Não informado"}</strong>
+                            </div>
+                            <div>
+                              <span>Ajudante</span>
+                              <strong>{route.secondDriver?.nome || "Não informado"}</strong>
+                            </div>
+                          </>
+                        )}
+
+                        {printFields.routeNotes && route.notes && (
+                          <div className="agenda-print-route-notes">
+                            <span>Observações da rota</span>
+                            <strong>{route.notes}</strong>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    <table className="agenda-print-table">
+                      <thead>
+                        <tr>
+                          {printFields.position && <th>Nº</th>}
+                          {printFields.clientName && <th>Cliente</th>}
+                          {printFields.service && <th>Serviço / produto</th>}
+                          {printFields.budget && <th>Orçamento</th>}
+                          {printFields.phone && <th>Telefone</th>}
+                          {printFields.location && <th>Localização</th>}
+                          {printFields.comanda && <th>Comanda</th>}
+                          {printFields.cooperativa && <th>Cooperativa</th>}
+                          {printFields.paid && <th>Pagamento</th>}
+                          {printFields.status && <th>Status</th>}
+                          {printFields.observation && <th>Observação</th>}
+                          {printFields.extras && <th>Extras</th>}
+                          {printFields.drivers && <th>Motorista / Ajudante</th>}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {route.entries.length === 0 ? (
+                          <tr>
+                            <td colSpan={Object.values(printFields).filter(Boolean).length}>
+                              Nenhum cliente cadastrado nesta rota.
+                            </td>
+                          </tr>
+                        ) : (
+                          route.entries.map((entry, index) => (
+                            <tr key={entry.id}>
+                              {printFields.position && <td className="agenda-print-position">{index + 1}</td>}
+                              {printFields.clientName && <td className="agenda-print-client">{entry.clientName || "—"}</td>}
+                              {printFields.service && <td>{entry.serviceDescription || "—"}</td>}
+                              {printFields.budget && <td>{entry.budgetNumber || "—"}</td>}
+                              {printFields.phone && <td>{entry.phone || "—"}</td>}
+                              {printFields.location && <td>{entry.locationLink || "—"}</td>}
+                              {printFields.comanda && <td>{entry.noComanda ? "Sem comanda" : entry.comanda || "—"}</td>}
+                              {printFields.cooperativa && <td>{entry.cooperativaNome || "—"}</td>}
+                              {printFields.paid && <td>{entry.pago ? "Pago" : "Em aberto"}</td>}
+                              {printFields.status && <td>{entry.status || "—"}</td>}
+                              {printFields.observation && <td>{entry.observation || "—"}</td>}
+                              {printFields.extras && (
+                                <td>
+                                  {entry.extras.length > 0
+                                    ? entry.extras.map((extra) =>
+                                        `${extra.description}${extra.status !== "Normal" ? ` (${extra.status})` : ""}${extra.observation ? ` — ${extra.observation}` : ""}`
+                                      ).join(" | ")
+                                    : "—"}
+                                </td>
+                              )}
+                              {printFields.drivers && (
+                                <td>
+                                  {route.driver?.nome || "—"} / {route.secondDriver?.nome || "—"}
+                                </td>
+                              )}
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </section>
+                );
+              })}
+          </div>
+
+          <footer className="agenda-print-footer">
+            <span>Documento emitido pelo sistema Logísticas Bill.</span>
+            <span>
+              {printDate === "all"
+                ? `${formatDate(selectedWeek.startDate)} a ${formatDate(addDays(selectedWeek.startDate, 4))}`
+                : formatDate(printDate)}
+            </span>
+          </footer>
+        </section>
+      )}
       {showPrintModal && selectedWeek && (
         <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
@@ -2534,7 +2437,7 @@ const load = useCallback(async () => {
                       printFieldOptions.map(({ key }) => [key, !allSelected])
                     ) as Record<PrintField, boolean>);
                   }}
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="inline-flex items-center rounded-md border bg-background px-3 py-1.5 text-xs font-semibold text-foreground shadow-sm hover:bg-muted transition-colors"
                 >
                   {printFieldOptions.every(({ key }) => printFields[key]) ? "Desmarcar todos" : "Selecionar todos"}
                 </button>

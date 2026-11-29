@@ -209,7 +209,7 @@ export default function AgendaPage() {
         ? employeesData.filter((item: Employee) => item.status === "ATIVO")
         : []);
       setVehicles(Array.isArray(vehiclesData)
-        ? vehiclesData.filter((item: Vehicle) => item.status === "ATIVO")
+        ? vehiclesData.filter((item: Vehicle) => item.status !== "MANUTENCAO")
         : []);
 
       setSelectedWeekId((current) => {

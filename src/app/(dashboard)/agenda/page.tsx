@@ -1738,7 +1738,7 @@ const load = useCallback(async () => {
                 autoComplete="current-password"
                 value={deleteClientPassword}
                 onChange={(event) => setDeleteClientPassword(event.target.value)}
-                className={fieldClass}
+                className={`${fieldClass} text-base`}
                 placeholder="Digite a senha de administrador"
               />
             </div>
@@ -1795,7 +1795,7 @@ const load = useCallback(async () => {
                 autoComplete="current-password"
                 value={deleteWeekPassword}
                 onChange={(event) => setDeleteWeekPassword(event.target.value)}
-                className={fieldClass}
+                className={`${fieldClass} text-base`}
                 placeholder="Digite a senha de administrador"
               />
             </div>

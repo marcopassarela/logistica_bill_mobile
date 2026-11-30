@@ -636,193 +636,307 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
   }
 
   async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setMsg(null);
+  e.preventDefault();
+  setMsg(null);
 
-    if (!caminhaoId) {
-      setMsg({ type: "err", text: "Selecione o caminhão (placa)." });
+  if (!caminhaoId) {
+    setMsg({ type: "err", text: "Selecione o caminhão (placa)." });
+    return;
+  }
+
+  const validItens = itens.filter(
+    (item) => item.descricaoLivre.trim() && parseFloat(item.quantidade) > 0
+  );
+
+  if (validItens.length === 0) {
+    setMsg({ type: "err", text: "Adicione pelo menos um item com descrição e quantidade." });
+    return;
+  }
+
+  for (const item of validItens) {
+    if (!Number.isFinite(Number(item.peso)) || Number(item.peso) < 0) {
+      setMsg({ type: "err", text: "Confira o peso de todos os itens." });
       return;
-    }
-
-    const validItens = itens.filter(
-      (item) => item.descricaoLivre.trim() && parseFloat(item.quantidade) > 0
-    );
-
-    if (validItens.length === 0) {
-      setMsg({ type: "err", text: "Adicione pelo menos um item com descrição e quantidade." });
-      return;
-    }
-
-    for (const item of validItens) {
-      if (!Number.isFinite(Number(item.peso)) || Number(item.peso) < 0) {
-        setMsg({ type: "err", text: "Confira o peso de todos os itens." });
-        return;
-      }
-    }
-
-    setSaving(true);
-    try {
-      const editando = Boolean(editingId);
-      const payloadItens = validItens.map((item) => ({
-        ...(item.id ? { id: item.id } : {}),
-        descricaoLivre: item.descricaoLivre || null,
-        ordemServico: item.ordemServico || null,
-        clienteNome: item.clienteNome || null,
-        clienteTelefone: item.clienteTelefone || null,
-        clienteCidade: item.clienteCidade || null,
-        clienteBairro: item.clienteBairro || null,
-        mapaUrl: item.mapaUrl || null,
-        mapaUrl2: item.mapaUrl2 || null,
-        ...(item.notaFiscalData
-          ? { notaFiscalNome: item.notaFiscalNome || null, notaFiscalData: item.notaFiscalData }
-          : {}),
-        quantidade: parseFloat(item.quantidade),
-        peso: parseFloat(item.peso) || 0,
-        statusItem: item.statusItem,
-        observacao: item.observacao || null,
-        adicionais: item.adicionais
-          .filter((adicional) => adicional.descricao.trim())
-          .map((adicional, ordem) => ({
-            descricao: adicional.descricao.trim(),
-            ordem,
-          })),
-      }));
-
-      const res = await fetch(
-        editando ? `/api/carregamentos/${editingId}` : "/api/carregamentos",
-        {
-          method: editando ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-              editando
-              ? {
-                  origem: origem || null,
-                  destino: destino || null,
-                  ...(podeAlterarStatus ? { status } : {}),
-                  observacoes: observacoes || null,
-                  motoristaId: motoristaId || null,
-                  ajudanteId: ajudanteId || null,
-                  itens: payloadItens,
-                }
-              : {
-                  caminhaoId,
-                  data,
-                  horaProgramada,
-                  origem: origem || null,
-                  destino: destino || null,
-                  status,
-                  observacoes: observacoes || null,
-                  motoristaId: motoristaId || null,
-                  ajudanteId: ajudanteId || null,
-                  itens: payloadItens,
-                }
-          ),
-        }
-      );
-
-      const dataRes = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setMsg({ type: "err", text: dataRes.error || "Erro ao salvar carregamento." });
-        return;
-      }
-
-            // PDFs são enviados diretamente para o Vercel Blob privado.
-      const carregamentoSalvoId = editingId || dataRes.id;
-
-      if (!carregamentoSalvoId) {
-        throw new Error("A API não retornou o identificador da carga.");
-      }
-
-      const arquivos = validItens
-        .map((item, indice) => ({
-          item,
-          itemId: item.id || dataRes.itens?.[indice]?.id,
-        }))
-        .filter(
-          (entry): entry is { item: ItemForm; itemId: string } =>
-            Boolean(entry.item.notaFiscalFile && entry.itemId)
-        );
-
-      for (const { item, itemId } of arquivos) {
-        const arquivo = item.notaFiscalFile as File;
-
-        const pathname = `notas-fiscais/${carregamentoSalvoId}/${itemId}/${crypto.randomUUID()}.pdf`;
-
-        const baseUrl = `/api/carregamentos/${encodeURIComponent(carregamentoSalvoId)}/nota-fiscal/${encodeURIComponent(itemId)}`;
-
-        try {
-          // Envia o PDF diretamente para o armazenamento privado.
-          await uploadPresigned(pathname, arquivo, {
-            access: "private",
-            handleUploadUrl: `${baseUrl}/upload`,
-            contentType: "application/pdf",
-            multipart: false,
-          });
-
-          // Confirma o envio e registra o caminho no banco.
-          const finalizar = await fetch(`${baseUrl}/finalizar`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              pathname,
-              nomeArquivo: arquivo.name,
-            }),
-          });
-
-          if (!finalizar.ok) {
-            const erro = await finalizar.json().catch(() => ({}));
-
-            throw new Error(
-              erro.error || "Não foi possível finalizar o envio."
-            );
-          }
-        } catch (error) {
-          setMsg({
-            type: "err",
-            text:
-              error instanceof Error
-                ? `A carga foi salva, mas a nota fiscal não pôde ser anexada: ${error.message}`
-                : "A carga foi salva, mas a nota fiscal não pôde ser anexada.",
-          });
-
-          return;
-        }
-      }
-
-      if (dataRes.avisoExcessoPeso && dataRes.excessoPeso) {
-        setAvisoPeso(dataRes.excessoPeso);
-      }
-
-      setMsg({
-        type: "ok",
-        text: editando
-          ? "Carregamento atualizado com sucesso!"
-          : "Carregamento salvo no banco com sucesso!",
-      });
-
-      setEditingId(null);
-      setCaminhaoId("");
-    setMotoristaId("");
-    setAjudanteId("");
-      setData(todayISO());
-      setHoraProgramada("08:00");
-      setOrigem("");
-      setDestino("");
-      setStatus("EM_ANDAMENTO");
-      setObservacoes("");
-      setItens([
-        { key: crypto.randomUUID(), descricaoLivre: "", ordemServico: "", clienteNome: "", clienteTelefone: "", clienteCidade: "", clienteBairro: "", mapaUrl: "", mapaUrl2: "", quantidade: "", peso: "", statusItem: "PENDENTE", observacao: "", notaFiscalNome: "", notaFiscalData: "", adicionais: [] },
-      ]);
-
-      await loadLista();
-    } catch {
-      setMsg({ type: "err", text: "Erro de conexão ao salvar carregamento." });
-    } finally {
-      setSaving(false);
     }
   }
+
+  const editando = Boolean(editingId);
+  const mutationId = crypto.randomUUID();
+  const tempId = editingId ?? `temp-${mutationId}`;
+
+  // Monta o objeto otimista para a UI
+  const caminhaoSelLocal = caminhoes.find((c) => c.id === caminhaoId);
+  const motoristaSel = funcionarios.find((f) => f.id === motoristaId);
+  const ajudanteSel = funcionarios.find((f) => f.id === ajudanteId);
+
+  const dataIso = new Date(`${data}T${horaProgramada || "08:00"}:00`).toISOString();
+
+  const optimisticItens = validItens.map((item, index) => ({
+    id: item.id ?? `temp-item-${index}-${mutationId}`,
+    quantidade: parseFloat(item.quantidade) || 0,
+    peso: parseFloat(item.peso) || 0,
+    statusItem: item.statusItem,
+    entregue: false,
+    observacao: item.observacao || null,
+    descricaoLivre: item.descricaoLivre || null,
+    ordemServico: item.ordemServico || null,
+    clienteNome: item.clienteNome || null,
+    clienteTelefone: item.clienteTelefone || null,
+    clienteCidade: item.clienteCidade || null,
+    clienteBairro: item.clienteBairro || null,
+    mapaUrl: item.mapaUrl || null,
+    mapaUrl2: item.mapaUrl2 || null,
+    notaFiscalNome: item.notaFiscalNome || null,
+    notaFiscalData: item.notaFiscalData || null,
+    adicionais: item.adicionais
+      .filter((a) => a.descricao.trim())
+      .map((a, ordem) => ({
+        id: `temp-ad-${ordem}`,
+        descricao: a.descricao.trim(),
+        ordem,
+      })),
+  }));
+
+  const optimisticCarregamento: Carregamento = {
+    id: tempId,
+    data: dataIso,
+    origem: origem || null,
+    destino: destino || null,
+    pesoTotal,
+    status,
+    observacoes: observacoes || null,
+    motoristaId: motoristaId || null,
+    ajudanteId: ajudanteId || null,
+    motorista: motoristaSel ? { id: motoristaSel.id, nome: motoristaSel.nome } : null,
+    ajudante: ajudanteSel ? { id: ajudanteSel.id, nome: ajudanteSel.nome } : null,
+    caminhao: {
+      id: caminhaoId,
+      placa: caminhaoSelLocal?.placa ?? "—",
+      marca: caminhaoSelLocal?.marca ?? null,
+      modelo: caminhaoSelLocal?.modelo ?? null,
+      capacidadeKg: caminhaoSelLocal?.capacidadeKg ?? null,
+    },
+    itens: optimisticItens,
+  };
+
+  // 1. Atualiza a UI na hora
+  pendingMutationIds.current.add(mutationId);
+  if (pendingMutationIds.current.size > 30) {
+    const oldest = pendingMutationIds.current.values().next().value;
+    if (oldest) pendingMutationIds.current.delete(oldest);
+  }
+
+  setLista((prev) => {
+    if (editando) {
+      return prev.map((c) => (c.id === editingId ? optimisticCarregamento : c));
+    }
+    return [optimisticCarregamento, ...prev];
+  });
+
+  // Fecha o formulário imediatamente
+  setEditingId(null);
+  setCaminhaoId("");
+  setMotoristaId("");
+  setAjudanteId("");
+  setData(todayISO());
+  setHoraProgramada("08:00");
+  setOrigem("");
+  setDestino("");
+  setStatus("EM_ANDAMENTO");
+  setObservacoes("");
+  setItens([
+    {
+      key: crypto.randomUUID(),
+      descricaoLivre: "",
+      ordemServico: "",
+      clienteNome: "",
+      clienteTelefone: "",
+      clienteCidade: "",
+      clienteBairro: "",
+      mapaUrl: "",
+      mapaUrl2: "",
+      quantidade: "",
+      peso: "",
+      statusItem: "PENDENTE",
+      observacao: "",
+      notaFiscalNome: "",
+      notaFiscalData: "",
+      adicionais: [],
+    },
+  ]);
+  setMsg({
+    type: "ok",
+    text: editando ? "Carregamento atualizado!" : "Carregamento salvo!",
+  });
+
+  setSaving(true);
+
+  try {
+    const payloadItens = validItens.map((item) => ({
+      ...(item.id ? { id: item.id } : {}),
+      descricaoLivre: item.descricaoLivre || null,
+      ordemServico: item.ordemServico || null,
+      clienteNome: item.clienteNome || null,
+      clienteTelefone: item.clienteTelefone || null,
+      clienteCidade: item.clienteCidade || null,
+      clienteBairro: item.clienteBairro || null,
+      mapaUrl: item.mapaUrl || null,
+      mapaUrl2: item.mapaUrl2 || null,
+      ...(item.notaFiscalData
+        ? { notaFiscalNome: item.notaFiscalNome || null, notaFiscalData: item.notaFiscalData }
+        : {}),
+      quantidade: parseFloat(item.quantidade),
+      peso: parseFloat(item.peso) || 0,
+      statusItem: item.statusItem,
+      observacao: item.observacao || null,
+      adicionais: item.adicionais
+        .filter((adicional) => adicional.descricao.trim())
+        .map((adicional, ordem) => ({
+          descricao: adicional.descricao.trim(),
+          ordem,
+        })),
+    }));
+
+    const res = await fetch(
+      editando ? `/api/carregamentos/${editingId}` : "/api/carregamentos",
+      {
+        method: editando ? "PATCH" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Mutation-Id": mutationId,
+        },
+        body: JSON.stringify(
+          editando
+            ? {
+                origem: origem || null,
+                destino: destino || null,
+                ...(podeAlterarStatus ? { status } : {}),
+                observacoes: observacoes || null,
+                motoristaId: motoristaId || null,
+                ajudanteId: ajudanteId || null,
+                itens: payloadItens,
+              }
+            : {
+                caminhaoId,
+                data,
+                horaProgramada,
+                origem: origem || null,
+                destino: destino || null,
+                status,
+                observacoes: observacoes || null,
+                motoristaId: motoristaId || null,
+                ajudanteId: ajudanteId || null,
+                itens: payloadItens,
+              }
+        ),
+      }
+    );
+
+    const dataRes = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      // Rollback
+      setLista((prev) =>
+        editando
+          ? prev.map((c) => (c.id === tempId ? { ...c, ...lista.find((x) => x.id === editingId)! } : c))
+          : prev.filter((c) => c.id !== tempId)
+      );
+      setMsg({ type: "err", text: dataRes.error || "Erro ao salvar carregamento." });
+      return;
+    }
+
+    const carregamentoSalvoId = editingId || dataRes.id;
+    if (!carregamentoSalvoId) {
+      throw new Error("A API não retornou o identificador da carga.");
+    }
+
+    // Substitui o tempId pelo ID real retornado pela API
+    setLista((prev) =>
+      prev.map((c) =>
+        c.id === tempId
+          ? {
+              ...c,
+              id: carregamentoSalvoId,
+              ...(dataRes.itens
+                ? {
+                    itens: dataRes.itens.map((realItem: any, idx: number) => ({
+                      ...c.itens[idx],
+                      id: realItem.id ?? c.itens[idx].id,
+                    })),
+                  }
+                : {}),
+            }
+          : c
+      )
+    );
+
+    // Upload das notas fiscais (mantém o fluxo atual)
+    const arquivos = validItens
+      .map((item, indice) => ({
+        item,
+        itemId: item.id || dataRes.itens?.[indice]?.id,
+      }))
+      .filter(
+        (entry): entry is { item: ItemForm; itemId: string } =>
+          Boolean(entry.item.notaFiscalFile && entry.itemId)
+      );
+
+    for (const { item, itemId } of arquivos) {
+      const arquivo = item.notaFiscalFile as File;
+      const pathname = `notas-fiscais/${carregamentoSalvoId}/${itemId}/${crypto.randomUUID()}.pdf`;
+      const baseUrl = `/api/carregamentos/${encodeURIComponent(carregamentoSalvoId)}/nota-fiscal/${encodeURIComponent(itemId)}`;
+
+      try {
+        await uploadPresigned(pathname, arquivo, {
+          access: "private",
+          handleUploadUrl: `${baseUrl}/upload`,
+          contentType: "application/pdf",
+          multipart: false,
+        });
+
+        const finalizar = await fetch(`${baseUrl}/finalizar`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pathname,
+            nomeArquivo: arquivo.name,
+          }),
+        });
+
+        if (!finalizar.ok) {
+          const erro = await finalizar.json().catch(() => ({}));
+          throw new Error(erro.error || "Não foi possível finalizar o envio.");
+        }
+      } catch (error) {
+        setMsg({
+          type: "err",
+          text:
+            error instanceof Error
+              ? `A carga foi salva, mas a nota fiscal não pôde ser anexada: ${error.message}`
+              : "A carga foi salva, mas a nota fiscal não pôde ser anexada.",
+        });
+        // Não faz rollback da carga, só avisa
+        return;
+      }
+    }
+
+    if (dataRes.avisoExcessoPeso && dataRes.excessoPeso) {
+      setAvisoPeso(dataRes.excessoPeso);
+    }
+  } catch {
+    // Rollback em caso de erro de rede
+    setLista((prev) =>
+      editando
+        ? prev // em edição é mais seguro só recarregar depois
+        : prev.filter((c) => c.id !== tempId)
+    );
+    setMsg({ type: "err", text: "Erro de conexão ao salvar carregamento." });
+    // Em caso de falha grave, força um reload limpo
+    void loadLista();
+  } finally {
+    setSaving(false);
+  }
+}
   async function toggleItemStatus(carregId: string, itemId: string, novo: "CARREGADO" | "NAO_CARREGADO" | "PENDENTE") {
     const carreg = lista.find((c) => c.id === carregId);
     if (!carreg) {
@@ -950,19 +1064,43 @@ async function setCarregStatus(carregId: string, novoStatus: string) {
     }
   }
   async function confirmDelete(password: string) {
-    if (!deleteId) return false;
+  if (!deleteId) return false;
+
+  const snapshot = lista.find((c) => c.id === deleteId);
+  const mutationId = crypto.randomUUID();
+  pendingMutationIds.current.add(mutationId);
+
+  // Remove da UI na hora
+  setLista((prev) => prev.filter((c) => c.id !== deleteId));
+
+  try {
     const res = await fetch(`/api/carregamentos/${deleteId}`, {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Mutation-Id": mutationId,
+      },
       body: JSON.stringify({ adminPassword: password }),
     });
+
     if (res.ok) {
-      await loadLista();
+      setDeleteId(null);
       return true;
+    }
+
+    // Rollback
+    if (snapshot) {
+      setLista((prev) => [snapshot, ...prev]);
     }
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `Não foi possível excluir o carregamento (HTTP ${res.status}).`);
+  } catch (error) {
+    if (snapshot) {
+      setLista((prev) => [snapshot, ...prev]);
+    }
+    throw error;
   }
+}
 
 async function confirmDeleteItem(password: string) {
   if (!itemDeleteTarget) return false;

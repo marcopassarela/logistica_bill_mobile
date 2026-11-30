@@ -257,21 +257,21 @@ const load = useCallback(async () => {
 
     try {
       const archivedQuery = showArchived ? "all" : "false";
-      const [weeksRes, employeesRes, vehiclesRes] = await Promise.all([
+      const [weeksRes, optionsRes] = await Promise.all([
         fetch(`/api/agenda/weeks?archived=${archivedQuery}`, { cache: "no-store" }),
-        fetch("/api/funcionarios", { cache: "no-store" }),
-        fetch("/api/caminhoes", { cache: "no-store" }),
+        fetch("/api/agenda/options", { cache: "no-store" }),
       ]);
 
-      const [weeksData, employeesData, vehiclesData] = await Promise.all([
+      const [weeksData, optionsData] = await Promise.all([
         weeksRes.json(),
-        employeesRes.json(),
-        vehiclesRes.json(),
+        optionsRes.json(),
       ]);
+      const employeesData = optionsData?.employees;
+      const vehiclesData = optionsData?.vehicles;
 
       if (!weeksRes.ok) throw new Error(errorMessage(weeksData, "Erro ao carregar semanas."));
-      if (!employeesRes.ok) throw new Error(errorMessage(employeesData, "Erro ao carregar funcionários."));
-      if (!vehiclesRes.ok) throw new Error(errorMessage(vehiclesData, "Erro ao carregar caminhões."));
+      if (!optionsRes.ok) throw new Error(errorMessage(optionsData, "Erro ao carregar opções da Agenda."));
+
 
       const loadedWeeks = Array.isArray(weeksData) ? weeksData : [];
       setWeeks(loadedWeeks);

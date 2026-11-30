@@ -33,7 +33,6 @@ type Entry = {
   id: string;
   clientName: string;
   serviceDescription: string;
-  budgetNumber: string | null;
   phone: string | null;
   locationLink: string | null;
   noComanda: boolean;
@@ -49,7 +48,6 @@ type Entry = {
 type ClientForm = {
   clientName: string;
   serviceDescription: string;
-  budgetNumber: string;
   phone: string;
   locationLink: string;
   noComanda: boolean;
@@ -63,7 +61,6 @@ type ClientForm = {
 const emptyClientForm: ClientForm = {
   clientName: "",
   serviceDescription: "",
-  budgetNumber: "",
   phone: "",
   locationLink: "",
   noComanda: false,
@@ -100,7 +97,6 @@ type PrintField =
   | "position"
   | "clientName"
   | "service"
-  | "budget"
   | "phone"
   | "location"
   | "comanda"
@@ -120,7 +116,6 @@ const printFieldOptions: { key: PrintField; label: string }[] = [
   { key: "position", label: "Número do cliente" },
   { key: "clientName", label: "Nome do cliente" },
   { key: "service", label: "Serviço / produto" },
-  { key: "budget", label: "Número do orçamento" },
   { key: "phone", label: "Telefone" },
   { key: "location", label: "Localização" },
   { key: "comanda", label: "Comanda" },
@@ -221,7 +216,6 @@ export default function AgendaPage() {
     position: true,
     clientName: true,
     service: true,
-    budget: true,
     phone: true,
     location: true,
     comanda: true,
@@ -252,6 +246,10 @@ const [extraEntryId, setExtraEntryId] = useState("");
   const [routeToDelete, setRouteToDelete] = useState<AgendaRoute | null>(null);
   const [deleteRoutePassword, setDeleteRoutePassword] = useState("");
   const [savingRouteDelete, setSavingRouteDelete] = useState(false);
+
+  const [clientToDelete, setClientToDelete] = useState<Entry | null>(null);
+  const [deleteClientPassword, setDeleteClientPassword] = useState("");
+  const [savingClientDelete, setSavingClientDelete] = useState(false);
 
 const load = useCallback(async () => {
     setLoading(true);
@@ -360,7 +358,6 @@ const load = useCallback(async () => {
         const clientMatch = route.entries.some((entry) => [
           entry.clientName,
           entry.serviceDescription,
-          entry.budgetNumber ?? "",
           entry.phone ?? "",
           entry.comanda ?? "",
           entry.cooperativaNome ?? "",
@@ -674,7 +671,6 @@ const load = useCallback(async () => {
     setClientForm(entry ? {
       clientName: entry.clientName,
       serviceDescription: entry.serviceDescription,
-      budgetNumber: entry.budgetNumber ?? "",
       phone: entry.phone ?? "",
       locationLink: entry.locationLink ?? "",
       noComanda: entry.noComanda,
@@ -703,7 +699,6 @@ const load = useCallback(async () => {
           body: JSON.stringify({
             ...clientForm,
             routeId: clientRouteId,
-            budgetNumber: clientForm.budgetNumber.trim() || null,
             phone: clientForm.phone.trim() || null,
             locationLink: clientForm.locationLink.trim() || null,
             comanda: clientForm.comanda.trim() || null,
@@ -730,31 +725,45 @@ const load = useCallback(async () => {
     }
   }
 
-  async function deleteClient(entry: Entry) {
-    if (!window.confirm(`Deseja realmente excluir o cliente ${entry.clientName}? As vagas serão liberadas.`)) {
-      return;
-    }
+  function deleteClient(entry: Entry) {
+    setClientToDelete(entry);
+    setDeleteClientPassword("");
+    setError("");
+    setSuccess("");
+  }
 
+  async function confirmDeleteClient(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (!clientToDelete || !deleteClientPassword.trim()) return;
+
+    setSavingClientDelete(true);
     setError("");
     setSuccess("");
 
     try {
-      const response = await fetch(`/api/agenda/entries/${entry.id}`, {
+      const response = await fetch(`/api/agenda/entries/${clientToDelete.id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deleteClientPassword }),
       });
+
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(errorMessage(data, "Não foi possível excluir o cliente."));
+        throw new Error(errorMessage(data, "Nao foi possivel excluir o cliente."));
       }
 
-      setSuccess("Cliente excluído e vagas liberadas.");
+      setClientToDelete(null);
+      setDeleteClientPassword("");
+      setSuccess("Cliente excluido e vagas liberadas.");
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao excluir cliente.");
+    } finally {
+      setSavingClientDelete(false);
     }
   }
-
   async function moveClient(entry: Entry, direction: "up" | "down") {
     setError("");
 
@@ -898,7 +907,7 @@ const load = useCallback(async () => {
     const rows = [
       [
         "Data", "Região", "Caminhão", "Motorista", "Segundo motorista",
-        "Cliente", "Serviço", "Orçamento", "Telefone", "Localização",
+        "Cliente", "Serviço", "Telefone", "Localização",
         "Cooperativa", "Comanda", "Sem comanda", "Pago", "Situação",
         "Vagas", "Observações",
       ],
@@ -914,7 +923,6 @@ const load = useCallback(async () => {
           route.secondDriver?.nome ?? "",
           entry.clientName,
           entry.serviceDescription,
-          entry.budgetNumber ?? "",
           entry.phone ?? "",
           entry.locationLink ?? "",
           entry.cooperativaNome ?? "",
@@ -1087,7 +1095,7 @@ const load = useCallback(async () => {
               <input
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Pesquisar cliente, serviço, orçamento, telefone ou região..."
+                placeholder="Pesquisar cliente, serviço, comanda, telefone ou região..."
                 className={fieldClass}
               />
             </div>
@@ -1273,11 +1281,6 @@ const load = useCallback(async () => {
                                             <div className="font-bold text-foreground">
                                               {entry.clientName}
                                             </div>
-                                            {entry.budgetNumber && (
-                                              <div className="mt-1 text-xs font-medium text-foreground/80">
-                                                Orçamento: {entry.budgetNumber}
-                                              </div>
-                                            )}
                                             <div className="mt-2 whitespace-normal break-words text-xs font-medium text-foreground">
                                               {entry.serviceDescription}
                                             </div>
@@ -1688,6 +1691,73 @@ const load = useCallback(async () => {
           </form>
         </div>
       )}
+      {clientToDelete && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={confirmDeleteClient}
+            className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-destructive">Excluir cliente</h2>
+              <button
+                type="button"
+                disabled={savingClientDelete}
+                onClick={() => {
+                  setClientToDelete(null);
+                  setDeleteClientPassword("");
+                }}
+                className="rounded-md p-1 hover:bg-muted disabled:opacity-50"
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+              <p className="font-medium">Atenção: esta ação é permanente.</p>
+              <p className="mt-1 text-muted-foreground">
+                O cliente <strong>{clientToDelete.clientName}</strong> será excluído da Agenda.
+                As vagas ocupadas por ele serão liberadas.
+              </p>
+            </div>
+
+            <div>
+              <label className={labelClass}>Senha de administrador *</label>
+              <input
+                type="password"
+                required
+                autoFocus
+                autoComplete="current-password"
+                value={deleteClientPassword}
+                onChange={(event) => setDeleteClientPassword(event.target.value)}
+                className={fieldClass}
+                placeholder="Digite a senha de administrador"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 border-t pt-3">
+              <button
+                type="button"
+                disabled={savingClientDelete}
+                onClick={() => {
+                  setClientToDelete(null);
+                  setDeleteClientPassword("");
+                }}
+                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingClientDelete || !deleteClientPassword.trim()}
+                className="rounded-lg bg-destructive px-4 py-2 text-sm text-white disabled:opacity-50"
+              >
+                {savingClientDelete ? "Excluindo..." : "Excluir cliente"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {showDeleteWeek && selectedWeek && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
@@ -1871,17 +1941,6 @@ const load = useCallback(async () => {
                 <p className="mt-1 text-xs text-muted-foreground">
                   Exemplo: começando com 2, serão consumidas 2 vagas.
                 </p>
-              </div>
-
-              <div>
-                <label className={labelClass}>Número do orçamento</label>
-                <input
-                  maxLength={100}
-                  value={clientForm.budgetNumber}
-                  onChange={(event) => setClientForm({ ...clientForm, budgetNumber: event.target.value })}
-                  className={fieldClass}
-                  placeholder="Nº do orçamento"
-                />
               </div>
 
               <div>
@@ -2323,7 +2382,6 @@ const load = useCallback(async () => {
                           {printFields.position && <th>Nº</th>}
                           {printFields.clientName && <th>Cliente</th>}
                           {printFields.service && <th>Serviço / produto</th>}
-                          {printFields.budget && <th>Orçamento</th>}
                           {printFields.phone && <th>Telefone</th>}
                           {printFields.location && <th>Localização</th>}
                           {printFields.comanda && <th>Comanda</th>}
@@ -2348,7 +2406,6 @@ const load = useCallback(async () => {
                               {printFields.position && <td className="agenda-print-position">{index + 1}</td>}
                               {printFields.clientName && <td className="agenda-print-client">{entry.clientName || "—"}</td>}
                               {printFields.service && <td>{entry.serviceDescription || "—"}</td>}
-                              {printFields.budget && <td>{entry.budgetNumber || "—"}</td>}
                               {printFields.phone && <td>{entry.phone || "—"}</td>}
                               {printFields.location && <td>{entry.locationLink || "—"}</td>}
                               {printFields.comanda && <td>{entry.noComanda ? "Sem comanda" : entry.comanda || "—"}</td>}

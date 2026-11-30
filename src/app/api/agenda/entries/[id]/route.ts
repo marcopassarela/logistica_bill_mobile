@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { verifyAdminPassword } from "@/lib/auth";
 import { requirePermission } from "@/lib/authorization";
 import { publishDataChanged } from "@/lib/realtime";
 import { z } from "zod";
 
 type Context = { params: Promise<{ id: string }> };
+
+const deleteSchema = z.object({
+  password: z.string().min(1),
+});
 
 const updateSchema = z.object({
   serviceDescription: z.string().trim().min(1).max(500).optional(),
@@ -126,12 +131,24 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   }
 }
 
-export async function DELETE(_req: NextRequest, { params }: Context) {
+export async function DELETE(req: NextRequest, { params }: Context) {
   const { user, response } = await requirePermission("agenda.excluir");
   if (response) return response;
-  if (!user) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  if (!user) return NextResponse.json({ error: "Nao autorizado." }, { status: 401 });
 
   try {
+    const parsed = deleteSchema.safeParse(await req.json());
+
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Informe a senha de administrador." }, { status: 400 });
+    }
+
+    const validPassword = await verifyAdminPassword(parsed.data.password);
+
+    if (!validPassword) {
+      return NextResponse.json({ error: "Senha de administrador incorreta." }, { status: 403 });
+    }
+
     const { id } = await params;
 
     await prisma.$transaction(async (tx) => {
@@ -165,14 +182,14 @@ export async function DELETE(_req: NextRequest, { params }: Context) {
     return NextResponse.json({ success: true });
   } catch (error) {
     const messages: Record<string, { error: string; status: number }> = {
-      ENTRY_NOT_FOUND: { error: "Cliente não encontrado.", status: 404 },
-      WEEK_ARCHIVED: { error: "Não é possível excluir clientes de uma semana arquivada.", status: 409 },
+      ENTRY_NOT_FOUND: { error: "Cliente nao encontrado.", status: 404 },
+      WEEK_ARCHIVED: { error: "Nao e possivel excluir clientes de uma semana arquivada.", status: 409 },
     };
 
     const known = error instanceof Error ? messages[error.message] : undefined;
     if (known) return NextResponse.json({ error: known.error }, { status: known.status });
 
     console.error("Erro ao excluir cliente da Agenda:", error);
-    return NextResponse.json({ error: "Não foi possível excluir o cliente." }, { status: 500 });
+    return NextResponse.json({ error: "Nao foi possivel excluir o cliente." }, { status: 500 });
   }
 }

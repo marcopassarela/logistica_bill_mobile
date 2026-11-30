@@ -31,12 +31,29 @@ export function normalizePermissions(value: unknown): PermissionMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const input = value as Record<string, unknown>;
   const output: PermissionMap = {};
+
   for (const [key, enabled] of Object.entries(input)) {
     if (typeof enabled !== "boolean") continue;
-    // Compatibilidade com o formato antigo: uma aba antiga equivale somente
-    // à permissão de visualizar, nunca às ações de seus botões.
-    output[key.includes(".") ? key : `${key}.visualizar`] = enabled;
+
+    if (key.includes(".")) {
+      // Já está no formato novo: agenda.criar, agenda.editar, etc.
+      output[key] = enabled;
+    } else {
+      // Formato antigo: só "agenda" = true
+      // Transforma em visualizar + TODAS as ações do módulo
+      output[`${key}.visualizar`] = enabled;
+
+      const actions = MODULE_ACTIONS[key as PermissionKey];
+      if (actions && enabled) {
+        for (const action of Object.keys(actions)) {
+          if (action !== "visualizar") {
+            output[`${key}.${action}`] = true;
+          }
+        }
+      }
+    }
   }
+
   return output;
 }
 

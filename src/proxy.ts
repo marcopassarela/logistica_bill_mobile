@@ -12,7 +12,9 @@ export async function proxy(request: NextRequest) {
   // A API individual valida no corpo se o PATCH é status ou edição completa.
   // Não exigir "editar" aqui evita bloquear quem recebeu somente alterarStatus.
   const action = request.method === "POST" ? "criar" : request.method === "PATCH" && !detalheCarregamento ? "editar" : request.method === "DELETE" ? "excluir" : "visualizar";
-  const permission = basePermission === "agenda.visualizar" ? basePermission : basePermission.replace(/\.visualizar$/, `.${action}`);
+  const permission = basePermission === "agenda.visualizar"
+    ? basePermission
+    : basePermission.replace(/\.visualizar$/, `.${action}`);
 
   const token = request.cookies.get(COOKIE_NAME)?.value;
   if (!token) {
@@ -24,6 +26,12 @@ export async function proxy(request: NextRequest) {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error("JWT_SECRET não configurado");
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"] });
+    // As APIs da Agenda validam cada ação diretamente no backend.
+    // O proxy mantém a autenticação, mas não substitui essa autorização granular.
+    if (pathname.startsWith("/api/agenda/")) {
+      return NextResponse.next();
+    }
+
     const role = String(payload.role || "USER");
     if (!canAccess(role, payload.permissions, permission)) {
       if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Você não tem permissão para acessar este recurso." }, { status: 403 });

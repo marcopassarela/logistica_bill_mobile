@@ -61,7 +61,7 @@ export default function AgendamentosPage() {
     try {
       const [agendamentosRes, caminhoesRes] = await Promise.all([
         fetch("/api/agendamentos", { cache: "no-store" }),
-        fetch("/api/caminhoes", { cache: "no-store" }),
+        fetch("/api/agendamentos/caminhoes", { cache: "no-store" }),
       ]);
 
       const agendamentosData = await agendamentosRes.json();

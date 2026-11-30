@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Logo } from "@/components/layout/Logo";
+import { useUserAccess } from "@/components/layout/UserAccessContext";
 import {
   CalendarDays, Plus, RefreshCw, Truck, Users, MapPin,
   ChevronDown, Lock, Unlock, X, Trash2,
@@ -168,6 +169,13 @@ function errorMessage(data: unknown, fallback: string) {
 }
 
 export default function AgendaPage() {
+  const { can } = useUserAccess();
+  const canCreate = can("agenda.criar");
+  const canEdit = can("agenda.editar");
+  const canTransfer = can("agenda.transferir");
+  const canArchive = can("agenda.arquivar");
+  const canDelete = can("agenda.excluir");
+  const canExport = can("agenda.exportar");
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -989,14 +997,14 @@ const load = useCallback(async () => {
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Atualizar
           </button>
-          <button
+          {canCreate && (<button
             type="button"
             onClick={() => setShowWeekForm(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
           >
             <Plus className="h-4 w-4" />
             Nova semana
-          </button>
+          </button>)}
         </div>
       </div>
 
@@ -1049,7 +1057,7 @@ const load = useCallback(async () => {
                 {formatDate(selectedWeek.startDate)} a {formatDate(addDays(selectedWeek.startDate, 4))}
               </span>
 
-              <button
+              {canEdit && (<button
                 type="button"
                 disabled={savingWeekAction}
                 onClick={() => {
@@ -1059,9 +1067,9 @@ const load = useCallback(async () => {
                 className="rounded-lg border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
               >
                 Editar nome
-              </button>
+              </button>)}
 
-              <button
+              {canArchive && (<button
                 type="button"
                 disabled={savingWeekAction}
                 onClick={() => void toggleWeekArchive()}
@@ -1070,9 +1078,9 @@ const load = useCallback(async () => {
                 {savingWeekAction
                   ? "Aguarde..."
                   : selectedWeek.archived ? "Restaurar semana" : "Arquivar semana"}
-              </button>
+              </button>)}
 
-              <button
+              {canDelete && (<button
                 type="button"
                 disabled={savingWeekAction}
                 onClick={() => {
@@ -1082,7 +1090,7 @@ const load = useCallback(async () => {
                 className="rounded-lg border border-destructive/40 px-3 py-2 text-xs font-medium text-destructive hover:bg-destructive/5 disabled:opacity-50"
               >
                 Excluir semana
-              </button>
+              </button>)}
             </div>
           )}
         </div>
@@ -1108,20 +1116,20 @@ const load = useCallback(async () => {
                 Limpar
               </button>
             )}
-            <button
+            {canExport && (<button
               type="button"
               onClick={exportAgendaCsv}
               className="rounded-lg border px-3 py-2 text-sm hover:bg-muted"
             >
               Exportar CSV
-            </button>
-            <button
+            </button>)}
+            {canExport && (<button
               type="button"
               onClick={printAgenda}
               className="rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground hover:opacity-90"
             >
               Imprimir agenda
-            </button>
+            </button>)}
           </section>
 
           {selectedWeek.archived ? (
@@ -1162,7 +1170,7 @@ const load = useCallback(async () => {
                                 )}
                               </div>
                               <div className="flex items-center gap-1">
-                                <button
+                                {canEdit && (<button
                                   type="button"
                                   onClick={() => openRouteForm(route)}
                                   disabled={selectedWeek.archived || saving}
@@ -1170,8 +1178,8 @@ const load = useCallback(async () => {
                                   className="rounded-md border border-blue-300 px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-950"
                                 >
                                   Editar
-                                </button>
-                                <button
+                                </button>)}
+                                {canTransfer && (<button
                                   type="button"
                                   onClick={() => openWholeRouteTransfer(route)}
                                   disabled={selectedWeek.archived || saving || savingRouteMove}
@@ -1179,8 +1187,8 @@ const load = useCallback(async () => {
                                   className="rounded-md border border-violet-300 px-2 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-30 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950"
                                 >
                                   Transferir dia
-                                </button>
-                                <button
+                                </button>)}
+                                {canDelete && (<button
                                   type="button"
                                   onClick={() => void deleteRoute(route)}
                                   disabled={selectedWeek.archived || saving}
@@ -1188,8 +1196,8 @@ const load = useCallback(async () => {
                                   className="rounded-md border border-destructive/40 px-2 py-1 text-[11px] text-destructive hover:bg-destructive/5 disabled:opacity-30"
                                 >
                                   Excluir
-                                </button>
-                                <button
+                                </button>)}
+                                {canEdit && (<button
                                   type="button"
                                   onClick={() => void toggleRoute(route)}
                                   disabled={selectedWeek.archived || saving}
@@ -1199,7 +1207,7 @@ const load = useCallback(async () => {
                                   {route.closed
                                     ? <Lock className="h-4 w-4 text-amber-600" />
                                     : <Unlock className="h-4 w-4" />}
-                                </button>
+                                </button>)}
                               </div>
                             </div>
 
@@ -1303,7 +1311,7 @@ const load = useCallback(async () => {
                                                         </div>
                                                       )}
                                                     </div>
-                                                    <button
+                                                    {canDelete && (<button
                                                       type="button"
                                                       onClick={() => void deleteExtra(extra)}
                                                       disabled={selectedWeek.archived}
@@ -1311,7 +1319,7 @@ const load = useCallback(async () => {
                                                       className="shrink-0 rounded p-1 text-red-600 hover:bg-red-100 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950"
                                                     >
                                                       <Trash2 className="h-3.5 w-3.5" />
-                                                    </button>
+                                                    </button>)}
                                                   </div>
                                                 ))}
                                               </div>
@@ -1400,7 +1408,7 @@ const load = useCallback(async () => {
 
                                           <td className="px-3 py-3 border-r border-border">
                                             <div className="flex flex-wrap items-center gap-1.5">
-                                              <button
+                                              {canCreate && (<button
                                                 type="button"
                                                 onClick={() => {
                                                   setExtraEntryId(entry.id);
@@ -1412,18 +1420,18 @@ const load = useCallback(async () => {
                                                 className="rounded-md border border-emerald-200 bg-emerald-100 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-200 disabled:opacity-40 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:hover:bg-emerald-900"
                                               >
                                                 + Extra
-                                              </button>
+                                              </button>)}
 
-                                              <button
+                                              {canEdit && (<button
                                                 type="button"
                                                 onClick={() => openClientForm(route.id, entry)}
                                                 disabled={route.closed || selectedWeek.archived}
                                                 className="rounded-md border border-blue-300 px-2 py-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-950"
                                               >
                                                 Editar
-                                              </button>
+                                              </button>)}
 
-                                              <button
+                                              {canTransfer && (<button
                                                 type="button"
                                                 onClick={() => {
                                                   setTransferEntryId(entry.id);
@@ -1433,9 +1441,9 @@ const load = useCallback(async () => {
                                                 className="rounded-md border border-violet-300 px-2 py-1.5 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-40 dark:border-violet-700 dark:text-violet-300 dark:hover:bg-violet-950"
                                               >
                                                 Transferir
-                                              </button>
+                                              </button>)}
 
-                                              <button
+                                              {canEdit && (<button
                                                 type="button"
                                                 onClick={() => void moveClient(entry, "up")}
                                                 disabled={route.closed || selectedWeek.archived || index === 0}
@@ -1443,9 +1451,9 @@ const load = useCallback(async () => {
                                                 className="rounded-md border border-slate-300 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 disabled:opacity-30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                                               >
                                                 ↑
-                                              </button>
+                                              </button>)}
 
-                                              <button
+                                              {canEdit && (<button
                                                 type="button"
                                                 onClick={() => void moveClient(entry, "down")}
                                                 disabled={route.closed || selectedWeek.archived || index === route.entries.length - 1}
@@ -1453,16 +1461,16 @@ const load = useCallback(async () => {
                                                 className="rounded-md border border-slate-300 bg-slate-100 px-2 py-1.5 text-[11px] font-semibold text-slate-800 hover:bg-slate-200 disabled:opacity-30 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                                               >
                                                 ↓
-                                              </button>
+                                              </button>)}
 
-                                              <button
+                                              {canDelete && (<button
                                                 type="button"
                                                 onClick={() => void deleteClient(entry)}
                                                 disabled={selectedWeek.archived}
                                                 className="ml-auto rounded-md border border-destructive/40 px-2 py-1.5 text-[11px] font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-40"
                                               >
                                                 Excluir
-                                              </button>
+                                              </button>)}
                                             </div>
                                           </td>
                                         </tr>
@@ -1472,7 +1480,7 @@ const load = useCallback(async () => {
                                 </div>
                               )}
 
-                              {!route.closed && !selectedWeek.archived && (
+                              {!route.closed && !selectedWeek.archived && canCreate && (
                                 <button
                                   type="button"
                                   onClick={() => openClientForm(route.id)}
@@ -1497,7 +1505,7 @@ const load = useCallback(async () => {
                       </div>
                     )}
 
-                    {!selectedWeek.archived && (
+                    {!selectedWeek.archived && canCreate && (
                       <button
                         type="button"
                         onClick={() => openRouteForm(undefined, day.date)}
@@ -1519,13 +1527,13 @@ const load = useCallback(async () => {
           <CalendarDays className="mx-auto h-10 w-10 text-muted-foreground" />
           <h2 className="mt-4 font-semibold">Nenhuma semana cadastrada</h2>
           <p className="mt-1 text-sm text-muted-foreground">Crie uma semana para começar a organizar as rotas.</p>
-          <button
+          {canCreate && (<button
             type="button"
             onClick={() => setShowWeekForm(true)}
             className="mt-4 inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground"
           >
             <Plus className="h-4 w-4" /> Criar primeira semana
-          </button>
+          </button>)}
         </div>
       )}
 
@@ -1535,7 +1543,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {showWeekForm && (
+      {showWeekForm && canCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={createWeek} className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl">
             <div className="flex items-center justify-between">
@@ -1573,7 +1581,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {showEditWeek && selectedWeek && (
+      {showEditWeek && selectedWeek && canEdit && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={updateWeek}
@@ -1620,7 +1628,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {routeToDelete && (
+      {routeToDelete && canDelete && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={confirmDeleteRoute}
@@ -1691,7 +1699,7 @@ const load = useCallback(async () => {
           </form>
         </div>
       )}
-      {clientToDelete && (
+      {clientToDelete && canDelete && (
         <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={confirmDeleteClient}
@@ -1758,7 +1766,7 @@ const load = useCallback(async () => {
           </form>
         </div>
       )}
-      {showDeleteWeek && selectedWeek && (
+      {showDeleteWeek && selectedWeek && canDelete && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={deleteWeek}
@@ -1811,7 +1819,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {showRouteForm && selectedWeek && (
+      {showRouteForm && selectedWeek && (editingRoute ? canEdit : canCreate) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form onSubmit={createRoute} className="my-auto w-full max-w-xl space-y-4 rounded-xl border bg-background p-6 shadow-xl">
             <div className="flex items-center justify-between">
@@ -1898,7 +1906,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {showClientForm && (
+      {showClientForm && (editingEntry ? canEdit : canCreate) && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form onSubmit={saveClient} className="my-auto w-full max-w-2xl space-y-4 rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between">
@@ -2057,7 +2065,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {extraEntryId && (
+      {extraEntryId && canCreate && (
         <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form
             onSubmit={createExtra}
@@ -2127,7 +2135,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {transferWholeRouteId && selectedWeek && (
+      {transferWholeRouteId && selectedWeek && canTransfer && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={transferWholeRoute}
@@ -2205,7 +2213,7 @@ const load = useCallback(async () => {
         </div>
       )}
 
-      {transferEntryId && (
+      {transferEntryId && canTransfer && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={transferClient} className="w-full max-w-md space-y-4 rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between">
@@ -2447,7 +2455,7 @@ const load = useCallback(async () => {
           </footer>
         </section>
       )}
-      {showPrintModal && selectedWeek && (
+      {showPrintModal && selectedWeek && canExport && (
         <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between gap-3">

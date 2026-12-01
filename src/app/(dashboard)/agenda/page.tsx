@@ -349,32 +349,48 @@ const load = useCallback(async () => {
   }, [selectedWeek]);
 
   const filteredDays = useMemo(() => {
-    const term = searchTerm.trim().toLocaleLowerCase("pt-BR");
+    const normalizeSearch = (value: string) =>
+      value
+        .toLocaleLowerCase("pt-BR")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+
+    const term = normalizeSearch(searchTerm.trim());
     if (!term) return days;
 
-    return days.map((day) => ({
-      ...day,
-      routes: day.routes.filter((route) => {
-        const routeText = [
-          route.regionCode,
-          route.routeLabel ?? "",
-          route.vehicle?.placa ?? "",
-          route.driver?.nome ?? "",
-          route.secondDriver?.nome ?? "",
-        ].join(" ").toLocaleLowerCase("pt-BR");
+    return days
+      .map((day) => ({
+        ...day,
+        routes: day.routes
+          .map((route) => {
+            const routeText = normalizeSearch([
+              route.regionCode,
+              route.routeLabel ?? "",
+              route.vehicle?.placa ?? "",
+              route.driver?.nome ?? "",
+              route.secondDriver?.nome ?? "",
+            ].join(" "));
 
-        const clientMatch = route.entries.some((entry) => [
-          entry.clientName,
-          entry.serviceDescription,
-          entry.phone ?? "",
-          entry.comanda ?? "",
-          entry.cooperativaNome ?? "",
-          entry.status,
-        ].join(" ").toLocaleLowerCase("pt-BR").includes(term));
+            const matchingEntries = route.entries.filter((entry) =>
+              normalizeSearch([
+                entry.clientName,
+                entry.serviceDescription,
+                entry.phone ?? "",
+                entry.comanda ?? "",
+                entry.cooperativaNome ?? "",
+                entry.status,
+              ].join(" ")).includes(term)
+            );
 
-        return routeText.includes(term) || clientMatch;
-      }),
-    }));
+            if (routeText.includes(term)) return route;
+            if (matchingEntries.length === 0) return null;
+
+            return { ...route, entries: matchingEntries };
+          })
+          .filter((route): route is AgendaRoute => route !== null),
+      }))
+      .filter((day) => day.routes.length > 0);
   }, [days, searchTerm]);
 
   async function createWeek(event: FormEvent<HTMLFormElement>) {
@@ -1103,7 +1119,7 @@ const load = useCallback(async () => {
               <input
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Pesquisar cliente, serviço, comanda, telefone ou região..."
+                placeholder="Pesquisar cliente, placa, serviço, comanda, telefone ou região..."
                 className={fieldClass}
               />
             </div>
@@ -1139,7 +1155,11 @@ const load = useCallback(async () => {
           ) : null}
 
           <div className="space-y-4">
-              {filteredDays.map((day) => (
+              {searchTerm.trim() && filteredDays.length === 0 ? (
+                <div className="rounded-xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+                  Nenhum resultado encontrado.
+                </div>
+              ) : filteredDays.map((day) => (
                 <section key={day.date} className="w-full min-w-0 rounded-xl border bg-card text-card-foreground">
                   <header className="flex items-center justify-between border-b p-3">
                     <div>

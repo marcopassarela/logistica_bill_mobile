@@ -1154,7 +1154,7 @@ const load = useCallback(async () => {
                   <div className="space-y-3 p-3">
                     {day.routes.map((route) => {
                       const used = route.entries.reduce((sum, entry) => sum + entry.slotsConsumed, 0);
-                      const available = Math.max(0, route.totalSlots - used);
+                      const available = route.totalSlots > 0 ? Math.max(0, route.totalSlots - used) : Infinity;
                       const percent = route.totalSlots > 0
                         ? Math.min(100, (used / route.totalSlots) * 100)
                         : 0;
@@ -1480,7 +1480,7 @@ const load = useCallback(async () => {
                                 </div>
                               )}
 
-                              {!route.closed && !selectedWeek.archived && canCreate && (
+                              {!route.closed && !selectedWeek.archived && canCreate && available > 0 && (
                                 <button
                                   type="button"
                                   onClick={() => openClientForm(route.id)}
@@ -1490,9 +1490,14 @@ const load = useCallback(async () => {
                                   Adicionar cliente
                                 </button>
                               )}
+                              {!route.closed && !selectedWeek.archived && canCreate && available === 0 && (
+                                <p className="mt-3 rounded-md bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+                                  Capacidade atingida. Aumente o número de vagas para adicionar clientes.
+                                </p>
+                              )}
                             </div>                          </div>
                           <div className="border-t bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                            {route.closed ? "Rota fechada" : "Rota aberta"}
+                            {route.closed ? "Rota fechada" : available === 0 ? "Capacidade atingida" : "Rota aberta"}
                           </div>
                         </article>
                       );
@@ -2239,6 +2244,10 @@ const load = useCallback(async () => {
                     item.entries.some((entry) => entry.id === transferEntryId)
                   )?.id ?? ""))
                   .filter((route) => !route.closed)
+                  .filter((route) => {
+                    const occupied = route.entries.reduce((sum, entry) => sum + entry.slotsConsumed, 0);
+                    return route.totalSlots === 0 || route.totalSlots - occupied > 0;
+                  })
                   .map((route) => (
                     <option key={route.id} value={route.id}>
                       {formatDate(route.date)} — {route.regionCode} — {route.vehicle?.placa || "Sem caminhão"}

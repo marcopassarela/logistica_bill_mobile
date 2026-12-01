@@ -1484,7 +1484,7 @@ const load = useCallback(async () => {
                                 <button
                                   type="button"
                                   onClick={() => openClientForm(route.id)}
-                                  className="mt-3 flex w-full items-center justify-center gap-1 rounded-md border border-dashed px-3 py-2.5 text-sm font-semibold text-primary hover:bg-primary/5"
+                                  className="mt-3 flex w-full items-center justify-center gap-1 rounded-md border border-dashed px-3 py-2.5 text-sm font-semibold text-black hover:bg-primary/5"
                                 >
                                   <Plus className="h-4 w-4" />
                                   Adicionar cliente

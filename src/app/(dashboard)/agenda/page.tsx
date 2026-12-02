@@ -2351,7 +2351,8 @@ const load = useCallback(async () => {
         </ModalPortal>
       )}
       {printRequested && selectedWeek && (
-        <section id="agenda-print" className="agenda-print-only">
+        <ModalPortal lockScroll={false}>
+          <section id="agenda-print" className="agenda-print-only">
           <header className="agenda-print-header">
             <div className="agenda-print-brand">
               <Logo className="h-14 w-14 shrink-0" />
@@ -2539,7 +2540,8 @@ const load = useCallback(async () => {
                 : formatDate(printDate)}
             </span>
           </footer>
-        </section>
+          </section>
+        </ModalPortal>
       )}
       {showPrintModal && selectedWeek && canExport && (
         <ModalPortal>

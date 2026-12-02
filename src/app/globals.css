@@ -242,6 +242,10 @@ input.login-input-field:focus-visible {
     color: #111 !important;
   }
 
+  body > *:not(#agenda-print) {
+    display: none !important;
+  }
+
   body * {
     visibility: hidden !important;
   }
@@ -254,9 +258,9 @@ input.login-input-field:focus-visible {
 
   #agenda-print {
     display: block !important;
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;

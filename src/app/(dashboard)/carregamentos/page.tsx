@@ -1128,21 +1128,63 @@ async function confirmDeleteItem(password: string) {
     return [item.clienteBairro, item.clienteCidade].filter(Boolean).join(", ") || item.mapaUrl || "";
   }
 
-  const listaFiltrada = useMemo(() => lista.filter((c) => {
-    if (!busca) return true;
-    const q = busca.toLowerCase();
-    return (
-      c.caminhao.placa.toLowerCase().includes(q) ||
-      (c.origem || "").toLowerCase().includes(q) ||
-      (c.destino || "").toLowerCase().includes(q) ||
-      c.itens.some((i) =>
-        (i.descricaoLivre || "").toLowerCase().includes(q) ||
-        i.adicionais?.some((adicional) =>
-          adicional.descricao.toLowerCase().includes(q)
-        )
-      )
-    );
-  }), [lista, busca]);
+  const listaFiltrada = useMemo(() => {
+    const termos = busca
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLocaleLowerCase("pt-BR")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    if (termos.length === 0) return lista;
+
+    const buscaNumerica = busca.replace(/\D/g, "");
+
+    return lista.filter((c) => {
+      const valores = [
+        c.caminhao?.placa,
+        c.origem,
+        c.destino,
+        c.observacoes,
+        c.motorista?.nome,
+        c.ajudante?.nome,
+        c.status,
+        c.data,
+        ...c.itens.flatMap((item) => [
+          item.descricaoLivre,
+          item.ordemServico,
+          item.clienteNome,
+          item.clienteTelefone,
+          item.clienteCidade,
+          item.clienteBairro,
+          item.mapaUrl,
+          item.mapaUrl2,
+          item.notaFiscalNome,
+          item.observacao,
+          ...(item.adicionais ?? []).map((adicional) => adicional.descricao),
+        ]),
+      ];
+
+      const texto = valores
+        .filter(Boolean)
+        .join(" ")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR");
+
+      const digitos = valores
+        .filter(Boolean)
+        .join(" ")
+        .replace(/\D/g, "");
+
+      const encontrouTexto = termos.every((termo) => texto.includes(termo));
+      const encontrouTelefone =
+        buscaNumerica.length >= 4 && digitos.includes(buscaNumerica);
+
+      return encontrouTexto || encontrouTelefone;
+    });
+  }, [lista, busca]);
 
   return (
     <div className="space-y-6">
@@ -1476,7 +1518,7 @@ async function confirmDeleteItem(password: string) {
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar placa, origem, destino ou item..."
+                  placeholder="Buscar cliente, telefone, comanda, placa, motorista ou item..."
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
                   className="pl-9"
@@ -1489,7 +1531,7 @@ async function confirmDeleteItem(password: string) {
               <RecordListSkeleton rows={3} />
             ) : listaFiltrada.length === 0 ? (
               <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                Nenhum carregamento nesta data.
+                {busca.trim() ? "Nenhum resultado encontrado." : "Nenhum carregamento nesta data."}
               </div>
             ) : (
               <div className="space-y-4">

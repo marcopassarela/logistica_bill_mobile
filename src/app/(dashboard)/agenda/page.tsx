@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Logo } from "@/components/layout/Logo";
+import { ModalPortal } from "@/components/ui/modal-portal";
 import { useUserAccess } from "@/components/layout/UserAccessContext";
 import {
   CalendarDays, Plus, RefreshCw, Truck, Users, MapPin,
@@ -322,6 +323,33 @@ const load = useCallback(async () => {
   const selectedWeek = useMemo(
     () => weeks.find((week) => week.id === selectedWeekId) ?? null,
     [weeks, selectedWeekId]
+  );
+
+  const transferWeeks = useMemo(() => {
+    if (!selectedWeek) return [];
+
+    const availableWeeks = weeks
+      .filter((week) => !week.archived)
+      .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+    const selectedIndex = availableWeeks.findIndex(
+      (week) => week.id === selectedWeek.id
+    );
+
+    return selectedIndex < 0
+      ? []
+      : availableWeeks.slice(selectedIndex, selectedIndex + 2);
+  }, [weeks, selectedWeek]);
+
+  const transferSourceRouteId = useMemo(
+    () => weeks.find((week) =>
+      week.routes.some((route) =>
+        route.entries.some((entry) => entry.id === transferEntryId)
+      )
+    )?.routes.find((route) =>
+      route.entries.some((entry) => entry.id === transferEntryId)
+    )?.id ?? "",
+    [weeks, transferEntryId]
   );
 
   useEffect(() => {
@@ -1569,7 +1597,8 @@ const load = useCallback(async () => {
       )}
 
       {showWeekForm && canCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={createWeek} className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Criar semana</h2>
@@ -1604,10 +1633,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {showEditWeek && selectedWeek && canEdit && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={updateWeek}
             className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
@@ -1651,10 +1682,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {routeToDelete && canDelete && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={confirmDeleteRoute}
             className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
@@ -1723,9 +1756,11 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
       {clientToDelete && canDelete && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={confirmDeleteClient}
             className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
@@ -1790,9 +1825,11 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
       {showDeleteWeek && selectedWeek && canDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={deleteWeek}
             className="w-full max-w-md space-y-4 rounded-xl border bg-background p-6 shadow-xl"
@@ -1842,10 +1879,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {showRouteForm && selectedWeek && (editingRoute ? canEdit : canCreate) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form onSubmit={createRoute} className="my-auto w-full max-w-xl space-y-4 rounded-xl border bg-background p-6 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">{editingRoute ? "Editar rota" : "Nova rota"}</h2>
@@ -1929,10 +1968,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {showClientForm && (editingEntry ? canEdit : canCreate) && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form onSubmit={saveClient} className="my-auto w-full max-w-2xl space-y-4 rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between">
               <div>
@@ -2088,10 +2129,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {extraEntryId && canCreate && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[65] flex items-center justify-center overflow-y-auto bg-black/60 p-4">
           <form
             onSubmit={createExtra}
             className="my-auto w-full max-w-md space-y-4 rounded-xl border bg-background p-5 shadow-xl"
@@ -2158,10 +2201,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {transferWholeRouteId && selectedWeek && canTransfer && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4">
           <form
             onSubmit={transferWholeRoute}
             className="w-full max-w-md space-y-4 rounded-xl border bg-background p-5 shadow-xl"
@@ -2236,10 +2281,12 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
 
       {transferEntryId && canTransfer && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
           <form onSubmit={transferClient} className="w-full max-w-md space-y-4 rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold">Transferir cliente</h2>
@@ -2259,20 +2306,29 @@ const load = useCallback(async () => {
                 className={fieldClass}
               >
                 <option value="">Selecione uma rota</option>
-                {selectedWeek?.routes
-                  .filter((route) => route.id !== (selectedWeek.routes.find((item) =>
-                    item.entries.some((entry) => entry.id === transferEntryId)
-                  )?.id ?? ""))
-                  .filter((route) => !route.closed)
-                  .filter((route) => {
-                    const occupied = route.entries.reduce((sum, entry) => sum + entry.slotsConsumed, 0);
-                    return route.totalSlots === 0 || route.totalSlots - occupied > 0;
-                  })
-                  .map((route) => (
-                    <option key={route.id} value={route.id}>
-                      {formatDate(route.date)} — {route.regionCode} — {route.vehicle?.placa || "Sem caminhão"}
-                    </option>
-                  ))}
+                {transferWeeks.map((week) => (
+                  <optgroup
+                    key={week.id}
+                    label={week.label || `Semana de ${formatDate(week.startDate)}`}
+                  >
+                    {week.routes
+                      .filter((route) => route.id !== transferSourceRouteId)
+                      .filter((route) => !route.closed)
+                      .filter((route) => {
+                        const occupied = route.entries.reduce(
+                          (sum, entry) => sum + entry.slotsConsumed,
+                          0
+                        );
+                        return route.totalSlots === 0 ||
+                          route.totalSlots - occupied > 0;
+                      })
+                      .map((route) => (
+                        <option key={route.id} value={route.id}>
+                          {formatDate(route.date)} — {route.regionCode} — {route.vehicle?.placa || "Sem caminhão"}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
             <div className="flex justify-end gap-2">
@@ -2292,6 +2348,7 @@ const load = useCallback(async () => {
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
       {printRequested && selectedWeek && (
         <section id="agenda-print" className="agenda-print-only">
@@ -2485,7 +2542,8 @@ const load = useCallback(async () => {
         </section>
       )}
       {showPrintModal && selectedWeek && canExport && (
-        <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+        <ModalPortal>
+          <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -2579,6 +2637,7 @@ const load = useCallback(async () => {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

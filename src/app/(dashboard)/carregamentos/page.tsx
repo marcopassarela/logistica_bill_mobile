@@ -1606,13 +1606,23 @@ async function confirmDeleteItem(password: string) {
                 {listaFiltrada.map((c, i) => (
                   <div key={c.id} className="rounded-xl border p-3 space-y-2 sm:p-4"
                   >
-                    {role === "USER" && new Date(c.data).getTime() > agora ? (
+                    {role === "USER" && (
+                      new Date(c.data).getTime() > agora ||
+                      !c.caminhao ||
+                      !Array.isArray(c.itens)
+                    ) ? (
                       <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-3">
                         <div className="flex items-start gap-2">
                           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                           <div className="text-sm">
                             <p className="font-medium">
-                              A carga será liberada dia, {brazilScheduledDate(c.data)} - <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">{formatCountdown(new Date(c.data).getTime() - agora)}</span>.
+                              {new Date(c.data).getTime() > agora ? (
+                                <>
+                                  A carga será liberada dia, {brazilScheduledDate(c.data)} - <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">{formatCountdown(new Date(c.data).getTime() - agora)}</span>.
+                                </>
+                              ) : (
+                                "A carga está sendo liberada. Atualizando informações..."
+                              )}
                             </p>
                           </div>
                         </div>
@@ -1621,7 +1631,7 @@ async function confirmDeleteItem(password: string) {
                       <>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <p className="font-mono font-bold text-lg">{c.caminhao.placa}{c.motorista?.nome && <span className="ml-2 font-sans text-sm font-medium text-muted-foreground">• {c.motorista.nome}</span>}</p>
+                        <p className="font-mono font-bold text-lg">{c.caminhao?.placa || "Caminhão não informado"}{c.motorista?.nome && <span className="ml-2 font-sans text-sm font-medium text-muted-foreground">• {c.motorista.nome}</span>}</p>
                         <p className="text-xs text-muted-foreground">
                           {brazilScheduledDate(c.data)} às {brazilScheduledTime(c.data)}
                           {c.origem || c.destino

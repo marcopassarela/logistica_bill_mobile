@@ -35,14 +35,22 @@ export function useScheduledLoadRefresh(
           { cache: "no-store" }
         );
 
-        if (!response.ok || disposed || currentRequest !== requestId) return;
+        if (disposed || currentRequest !== requestId) return;
+
+        if (!response.ok) {
+          timer = setTimeout(() => void scheduleNext(), 30000);
+          return;
+        }
 
         const result = await response.json();
         const nextAt = result.nextAt
           ? new Date(result.nextAt).getTime()
           : null;
 
-        if (!nextAt || !Number.isFinite(nextAt)) return;
+        if (!nextAt || !Number.isFinite(nextAt)) {
+          timer = setTimeout(() => void scheduleNext(), 30000);
+          return;
+        }
 
         const delay = nextAt - Date.now();
 
@@ -61,7 +69,10 @@ export function useScheduledLoadRefresh(
             });
         }, Math.min(Math.max(delay + 1000, 0), 2147000000));
       } catch {
-        // Nova tentativa após alteração relevante.
+        // Recupera falhas transitórias sem depender de atualização manual.
+        if (!disposed && currentRequest === requestId) {
+          timer = setTimeout(() => void scheduleNext(), 30000);
+        }
       }
     };
 

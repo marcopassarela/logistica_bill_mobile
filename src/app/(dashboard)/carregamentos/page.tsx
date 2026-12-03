@@ -89,6 +89,7 @@ type Carregamento = {
   caminhao: { id: string; placa: string; marca?: string | null; modelo?: string | null; capacidadeKg?: number | string | null };
   itens: {
     id: string;
+    _indiceParada?: number;
     quantidade: number | string;
     peso: number | string;
       statusItem: string;
@@ -1169,29 +1170,39 @@ async function confirmDeleteItem(password: string) {
   }
 
   const listaFiltrada = useMemo(() => {
-    const termos = busca
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("pt-BR")
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
+    const normalizar = (valor: unknown) =>
+      String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLocaleLowerCase("pt-BR")
+        .trim();
+
+    const termos = normalizar(busca).split(/\s+/).filter(Boolean);
 
     if (termos.length === 0) return lista;
 
     const buscaNumerica = busca.replace(/\D/g, "");
 
-    return lista.filter((c) => {
-      const valores = [
+    return lista.flatMap((c) => {
+      const dadosCarregamento = [
         c.caminhao?.placa,
+        c.caminhao?.marca,
+        c.caminhao?.modelo,
         c.origem,
         c.destino,
         c.observacoes,
         c.motorista?.nome,
         c.ajudante?.nome,
         c.status,
-        c.data,
-        ...(c.itens ?? []).flatMap((item) => [
+      ];
+
+      const textoCarregamento = normalizar(dadosCarregamento.join(" "));
+      const encontrouCarregamento = termos.every((termo) =>
+        textoCarregamento.includes(termo)
+      );
+
+      const itensEncontrados = (c.itens ?? []).map((item, indice) => ({ ...item, _indiceParada: indice })).filter((item) => {
+        const valores = [
           item.descricaoLivre,
           item.ordemServico,
           item.clienteNome,
@@ -1202,27 +1213,40 @@ async function confirmDeleteItem(password: string) {
           item.mapaUrl2,
           item.notaFiscalNome,
           item.observacao,
+          item.quantidade,
+          item.peso,
+          item.statusItem,
           ...(item.adicionais ?? []).map((adicional) => adicional.descricao),
-        ]),
-      ];
+        ];
 
-      const texto = valores
-        .filter(Boolean)
-        .join(" ")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLocaleLowerCase("pt-BR");
+        const texto = normalizar(valores.filter(Boolean).join(" "));
+        const digitos = valores.filter(Boolean).join(" ").replace(/\D/g, "");
 
-      const digitos = valores
-        .filter(Boolean)
-        .join(" ")
-        .replace(/\D/g, "");
+        const encontrouTexto = termos.every((termo) =>
+          texto.includes(termo)
+        );
 
-      const encontrouTexto = termos.every((termo) => texto.includes(termo));
-      const encontrouTelefone =
-        buscaNumerica.length >= 4 && digitos.includes(buscaNumerica);
+        const encontrouTelefone =
+          buscaNumerica.length >= 4 && digitos.includes(buscaNumerica);
 
-      return encontrouTexto || encontrouTelefone;
+        return encontrouTexto || encontrouTelefone;
+      });
+
+      if (itensEncontrados.length > 0) {
+        const pesoFiltrado = itensEncontrados.reduce(
+          (total, item) =>
+            total + Number(item.quantidade || 0) * Number(item.peso || 0),
+          0
+        );
+
+        return [{
+          ...c,
+          itens: itensEncontrados,
+          pesoTotal: pesoFiltrado,
+        }];
+      }
+
+      return encontrouCarregamento ? [c] : [];
     });
   }, [lista, busca]);
 
@@ -1617,30 +1641,31 @@ async function confirmDeleteItem(password: string) {
 
 
 
-                    <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="font-medium">Progresso de entrega</span>
-                        <span className="text-muted-foreground">
-                          {c.itens.filter((item) => item.entregue).length}/{c.itens.length} paradas entregues
-                        </span>
+                    {!busca.trim() && (
+                      <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
+                        <div className="flex items-center justify-between gap-3 text-xs">
+                          <span className="font-medium">Progresso de entrega</span>
+                          <span className="text-muted-foreground">
+                            {c.itens.filter((item) => item.entregue).length}/{c.itens.length} paradas entregues
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                            style={{
+                              width: `${c.itens.length ? (c.itens.filter((item) => item.entregue).length / c.itens.length) * 100 : 0}%`,
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                          style={{
-                            width: `${c.itens.length ? (c.itens.filter((item) => item.entregue).length / c.itens.length) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-
+                    )}
                     <div className="divide-y divide-border/80">
                       {c.itens.map((it, idx) => (
                         <div key={it.id} className="py-3">
                           <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
 
                           <div className="min-w-0">
-                            <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String(idx + 1).padStart(2, "0")}</span></div><p className="font-medium text-black dark:text-white">{it.descricaoLivre || "Carga"}</p>
+                            <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String((it._indiceParada ?? idx) + 1).padStart(2, "0")}</span></div><p className="font-medium text-black dark:text-white">{it.descricaoLivre || "Carga"}</p>
                             {it.adicionais?.map((adicional) => (
                               <p
                                 key={adicional.id}

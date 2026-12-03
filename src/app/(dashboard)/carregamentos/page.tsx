@@ -131,11 +131,14 @@ const itemStatusLabel: Record<string, string> = {
 };
 
 function todayISO() {
-  const d = new Date();
-  const ano = d.getFullYear();
-  const mes = String(d.getMonth() + 1).padStart(2, "0");
-  const dia = String(d.getDate()).padStart(2, "0");
-  return `${ano}-${mes}-${dia}`;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${map.year}-${map.month}-${map.day}`;
 }
 
 function brazilDateInput(value: string) {
@@ -147,6 +150,36 @@ function brazilDateInput(value: string) {
   }).formatToParts(new Date(value));
   const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return `${map.year}-${map.month}-${map.day}`;
+}
+
+function brazilScheduledDate(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+function brazilScheduledTime(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+}
+
+function formatCountdown(milliseconds: number) {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return [hours, minutes, seconds]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
 }
 
 function num(v: number | string | null | undefined) {
@@ -174,6 +207,13 @@ export default function CarregamentosPage() {
   const pendingMutationIds = useRef(new Set<string>());
   const carregamentosEmAtualizacao = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
+  const [agora, setAgora] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setAgora(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   const [saving, setSaving] = useState(false);
   const [filtroData, setFiltroData] = useState(todayISO());
   const [busca, setBusca] = useState("");
@@ -1151,7 +1191,7 @@ async function confirmDeleteItem(password: string) {
         c.ajudante?.nome,
         c.status,
         c.data,
-        ...c.itens.flatMap((item) => [
+        ...(c.itens ?? []).flatMap((item) => [
           item.descricaoLivre,
           item.ordemServico,
           item.clienteNome,
@@ -1504,7 +1544,7 @@ async function confirmDeleteItem(password: string) {
           </CardContent>
         </Card>}
 
-        {/* LISTA / PRÃ‰-VISUALIZAÃ‡ÃƒO */}
+        {/* LISTA / PRÉ-VISUALIZAÇÃO */}
         <Card className="lg:col-span-3">
           <CardHeader className="space-y-3">
             <CardTitle className="text-base">Carregamentos do dia</CardTitle>
@@ -1530,19 +1570,36 @@ async function confirmDeleteItem(password: string) {
             {loading && lista.length === 0 ? (
               <RecordListSkeleton rows={3} />
             ) : listaFiltrada.length === 0 ? (
-              <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                {busca.trim() ? "Nenhum resultado encontrado." : "Nenhum carregamento nesta data."}
+              <div className="flex min-h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+                {busca.trim() ? (
+                  "Nenhum resultado encontrado."
+                ) : role === "USER" ? ("Não há carga programada para esta data.") : (
+                  "Nenhum carregamento nesta data."
+                )}
               </div>
             ) : (
               <div className="space-y-4">
                 {listaFiltrada.map((c, i) => (
                   <div key={c.id} className="rounded-xl border p-3 space-y-2 sm:p-4"
                   >
+                    {role === "USER" && new Date(c.data).getTime() > agora ? (
+                      <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-3">
+                        <div className="flex items-start gap-2">
+                          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                          <div className="text-sm">
+                            <p className="font-medium">
+                              A carga será liberada dia, {brazilScheduledDate(c.data)} - <span className="font-mono font-bold tabular-nums text-amber-700 dark:text-amber-400">{formatCountdown(new Date(c.data).getTime() - agora)}</span>.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p className="font-mono font-bold text-lg">{c.caminhao.placa}{c.motorista?.nome && <span className="ml-2 font-sans text-sm font-medium text-muted-foreground">• {c.motorista.nome}</span>}</p>
                         <p className="text-xs text-muted-foreground">
-                          {formatDateTime(c.data)}
+                          {brazilScheduledDate(c.data)} às {brazilScheduledTime(c.data)}
                           {c.origem || c.destino
                             ? ` • ${c.origem || "?"} → ${c.destino || "?"}`
                             : ""}
@@ -1557,6 +1614,7 @@ async function confirmDeleteItem(password: string) {
                         </span>
                       </div>
                     </div>
+
 
 
                     <div className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
@@ -1716,7 +1774,7 @@ async function confirmDeleteItem(password: string) {
   className={it.entregue
     ? "h-9 w-full justify-center whitespace-nowrap px-2 text-xs border-emerald-600 bg-emerald-600 text-white"
     : "h-9 w-full justify-center whitespace-nowrap px-2 text-xs border-emerald-600/50 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-500/50 dark:text-emerald-400 dark:hover:bg-emerald-950"}
-  disabled={it.entregue}
+  disabled={it.entregue || (role === "USER" && new Date(c.data).getTime() > agora)}
   onClick={() => setEntregaTarget({ carregamento: c, item: it })}
   title={it.entregue ? "Entrega concluída" : "Finalizar entrega com fotografia"}
 >
@@ -1752,20 +1810,20 @@ async function confirmDeleteItem(password: string) {
                         size="sm"
                         variant="outline"
                         className="h-8 text-xs"
-                                                 disabled={carregamentosPendentes.has(`${c.id}:status`)}
+                                                 disabled={(role === "USER" && new Date(c.data).getTime() > agora) || carregamentosPendentes.has(`${c.id}:status`)}
                          onClick={() => startEdit(c)}
                       >
                         <Pencil className="mr-1 h-3.5 w-3.5" />
                         Editar
                       </Button>}
                       {podeAlterarStatus && <>
-                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "EM_ANDAMENTO")}>
+                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={(role === "USER" && new Date(c.data).getTime() > agora) || carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "EM_ANDAMENTO")}>
                         Em andamento
                       </Button>
-                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "FINALIZADO")}>
+                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={(role === "USER" && new Date(c.data).getTime() > agora) || carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "FINALIZADO")}>
                         Liberado
                       </Button>
-                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "EM_ROTA")}>
+                      <Button size="sm" variant="outline" className="h-8 text-xs" disabled={(role === "USER" && new Date(c.data).getTime() > agora) || carregamentosPendentes.has(`${c.id}:status`)} onClick={() => setCarregStatus(c.id, "EM_ROTA")}>
                         Em rota
                       </Button>
                       </>}
@@ -1781,6 +1839,8 @@ async function confirmDeleteItem(password: string) {
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>}
                     </div>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>

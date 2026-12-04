@@ -1,16 +1,7 @@
 import type { NextConfig } from "next";
-import { randomUUID } from "node:crypto";
 
-const appVersion =
-  process.env.VERCEL_GIT_COMMIT_SHA ||
-  process.env.BUILD_ID ||
-  randomUUID();
 
 const nextConfig: NextConfig = {
-  generateBuildId: async () => appVersion,
-  env: {
-    NEXT_PUBLIC_APP_VERSION: appVersion,
-  },
   turbopack: { root: process.cwd() },
   allowedDevOrigins: ["192.168.25.20"],
   images: {

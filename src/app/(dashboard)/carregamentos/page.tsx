@@ -1675,8 +1675,19 @@ async function confirmDeleteItem(password: string) {
                         <div key={it.id} className="py-3">
                           <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
 
+                          <div className="col-span-1 flex w-full items-center justify-between gap-2 sm:col-span-2">
+                            <span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">
+                              PARADA {String((it._indiceParada ?? idx) + 1).padStart(2, "0")}
+                            </span>
+                            {it.entregue && (
+                              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                                Entrega concluída
+                                <CheckCircle2 className="h-5 w-5" />
+                              </span>
+                            )}
+                          </div>
                           <div className="min-w-0">
-                            <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String((it._indiceParada ?? idx) + 1).padStart(2, "0")}</span></div>{it.entregue && (
+                            {it.entregue && (
                               <p className="mb-1 text-[10px] font-bold tracking-wider text-emerald-600 dark:text-emerald-400">
                                 PRODUTO ENTREGUE
                               </p>
@@ -1773,13 +1784,8 @@ async function confirmDeleteItem(password: string) {
                             </>}
                           </div>
 
-                          {(podeAlterarStatus || podeMarcarEntregue || podeExcluirItem || it.entregue) && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-{it.entregue && (
-  <div className="col-span-2 sm:col-span-4 flex flex-col items-end gap-1 text-emerald-600 dark:text-emerald-400">
-    <span className="text-xs font-semibold">Entrega concluída</span>
-    <CheckCircle2 className="h-7 w-7" />
-  </div>
-)}
+                          {(podeAlterarStatus || podeMarcarEntregue || podeExcluirItem) && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+
 {podeAlterarStatus && <>
                             <Button
                               type="button"

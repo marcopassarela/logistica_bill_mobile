@@ -1,5 +1,7 @@
 "use client";
 
+import { createClientId } from "@/lib/client-id";
+
 import { ScreenAssembly } from "@/components/layout/ScreenAssembly";
 import { RecordListSkeleton } from "@/components/layout/PageSkeletons";
 
@@ -203,7 +205,7 @@ export default function DiariasPage() {
     setForm({ ...emptyForm, data: new Date().toLocaleDateString("en-CA") });
 
     try {
-      const mutationId = crypto.randomUUID();
+      const mutationId = createClientId();
       pendingMutationIds.current.add(mutationId);
 
       if (pendingMutationIds.current.size > 30) {

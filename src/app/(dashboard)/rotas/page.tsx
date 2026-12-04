@@ -1,5 +1,7 @@
 "use client";
 
+import { createClientId } from "@/lib/client-id";
+
 import { ScreenAssembly } from "@/components/layout/ScreenAssembly";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
@@ -114,7 +116,7 @@ const statusLabel: Record<string, string> = {
 };
 
 function emptyWp(): Waypoint {
-  return { key: crypto.randomUUID(), query: "", nome: "", lat: null, lng: null, endereco: "" };
+  return { key: createClientId(), query: "", nome: "", lat: null, lng: null, endereco: "" };
 }
 
 export default function RotasPage() {
@@ -990,7 +992,7 @@ useScheduledLoadRefresh(refreshRotasProgramadas, ["carregamentos"], role === "US
         .map((p) => ({
           id: p.id,
           concluido: p.concluido,
-          key: crypto.randomUUID(),
+          key: createClientId(),
           query: p.endereco || p.nome || "",
           nome: p.nome || "",
           lat: p.lat,

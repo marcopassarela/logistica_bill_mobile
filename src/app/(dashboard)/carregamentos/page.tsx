@@ -1,5 +1,7 @@
 "use client";
 
+import { createClientId } from "@/lib/client-id";
+
 import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
@@ -274,7 +276,7 @@ const [itemDeleteTarget, setItemDeleteTarget] = useState<{
   const [status, setStatus] = useState<"EM_ANDAMENTO" | "FINALIZADO" | "EM_ROTA" | "CANCELADO" | "NAO_CARREGADO">("EM_ANDAMENTO");
   const [observacoes, setObservacoes] = useState("");
   const [itens, setItens] = useState<ItemForm[]>([
-    { key: crypto.randomUUID(), descricaoLivre: "", ordemServico: "", clienteNome: "", clienteTelefone: "", clienteCidade: "", clienteBairro: "", mapaUrl: "", mapaUrl2: "", quantidade: "", peso: "", statusItem: "PENDENTE", observacao: "", notaFiscalNome: "", notaFiscalData: "", adicionais: [] },
+    { key: createClientId(), descricaoLivre: "", ordemServico: "", clienteNome: "", clienteTelefone: "", clienteCidade: "", clienteBairro: "", mapaUrl: "", mapaUrl2: "", quantidade: "", peso: "", statusItem: "PENDENTE", observacao: "", notaFiscalNome: "", notaFiscalData: "", adicionais: [] },
   ]);
 
   const caminhaoSel = useMemo(
@@ -372,7 +374,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
   function addItem() {
     setItens((prev) => [
       {
-        key: crypto.randomUUID(),
+        key: createClientId(),
         adicionais: [],
         descricaoLivre: "",
         ordemServico: "",
@@ -425,7 +427,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
               ...item,
               adicionais: [
                 ...item.adicionais,
-                { key: crypto.randomUUID(), descricao: "" },
+                { key: createClientId(), descricao: "" },
               ],
             }
       )
@@ -595,7 +597,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
         statusItem: item.statusItem as ItemForm["statusItem"],
         observacao: item.observacao ?? "",
         adicionais: (item.adicionais ?? []).map((adicional) => ({
-          key: crypto.randomUUID(),
+          key: createClientId(),
           descricao: adicional.descricao,
         })),
       }))
@@ -671,7 +673,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
     setStatus("EM_ANDAMENTO");
     setObservacoes("");
     setItens([
-      { key: crypto.randomUUID(), descricaoLivre: "", ordemServico: "", clienteNome: "", clienteTelefone: "", clienteCidade: "", clienteBairro: "", mapaUrl: "", mapaUrl2: "", quantidade: "", peso: "", statusItem: "PENDENTE", observacao: "", notaFiscalNome: "", notaFiscalData: "", adicionais: [] },
+      { key: createClientId(), descricaoLivre: "", ordemServico: "", clienteNome: "", clienteTelefone: "", clienteCidade: "", clienteBairro: "", mapaUrl: "", mapaUrl2: "", quantidade: "", peso: "", statusItem: "PENDENTE", observacao: "", notaFiscalNome: "", notaFiscalData: "", adicionais: [] },
     ]);
     setMsg(null);
   }
@@ -702,7 +704,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
   }
 
   const editando = Boolean(editingId);
-  const mutationId = crypto.randomUUID();
+  const mutationId = createClientId();
   const tempId = editingId ?? `temp-${mutationId}`;
 
   // Monta o objeto otimista para a UI
@@ -787,7 +789,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
   setObservacoes("");
   setItens([
     {
-      key: crypto.randomUUID(),
+      key: createClientId(),
       descricaoLivre: "",
       ordemServico: "",
       clienteNome: "",
@@ -924,7 +926,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
 
     for (const { item, itemId } of arquivos) {
       const arquivo = item.notaFiscalFile as File;
-      const pathname = `notas-fiscais/${carregamentoSalvoId}/${itemId}/${crypto.randomUUID()}.pdf`;
+      const pathname = `notas-fiscais/${carregamentoSalvoId}/${itemId}/${createClientId()}.pdf`;
       const baseUrl = `/api/carregamentos/${encodeURIComponent(carregamentoSalvoId)}/nota-fiscal/${encodeURIComponent(itemId)}`;
 
       try {
@@ -1007,7 +1009,7 @@ useScheduledLoadRefresh(loadLista, ["carregamentos"], role === "USER" && Boolean
     );
 
     try {
-      const mutationId = crypto.randomUUID();
+      const mutationId = createClientId();
       pendingMutationIds.current.add(mutationId);
       if (pendingMutationIds.current.size > 30) {
         const oldest = pendingMutationIds.current.values().next().value;
@@ -1066,7 +1068,7 @@ async function setCarregStatus(carregId: string, novoStatus: string) {
     );
 
     try {
-      const mutationId = crypto.randomUUID();
+      const mutationId = createClientId();
       pendingMutationIds.current.add(mutationId);
       if (pendingMutationIds.current.size > 30) {
         const oldest = pendingMutationIds.current.values().next().value;
@@ -1108,7 +1110,7 @@ async function setCarregStatus(carregId: string, novoStatus: string) {
   if (!deleteId) return false;
 
   const snapshot = lista.find((c) => c.id === deleteId);
-  const mutationId = crypto.randomUUID();
+  const mutationId = createClientId();
   pendingMutationIds.current.add(mutationId);
 
   // Remove da UI na hora
@@ -1655,7 +1657,7 @@ async function confirmDeleteItem(password: string) {
                         <div className="flex items-center justify-between gap-3 text-xs">
                           <span className="font-medium">Progresso de entrega</span>
                           <span className="text-muted-foreground">
-                            {c.itens.filter((item) => item.entregue).length}/{c.itens.length} paradas entregues
+                            {c.itens.filter((item) => item.entregue).length}/{c.itens.length} produtos entregues
                           </span>
                         </div>
                         <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
@@ -1674,11 +1676,19 @@ async function confirmDeleteItem(password: string) {
                           <div className="grid grid-cols-1 gap-2 rounded-lg border border-border/80 bg-muted/30 px-3 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
 
                           <div className="min-w-0">
-                            <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String((it._indiceParada ?? idx) + 1).padStart(2, "0")}</span></div><p className="font-medium text-black dark:text-white">{it.descricaoLivre || "Carga"}</p>
+                            <div className="mb-1 flex items-center gap-2"><span className="inline-flex rounded-md border border-primary bg-primary px-2 py-1 text-sm font-bold tracking-wider text-primary-foreground">PARADA {String((it._indiceParada ?? idx) + 1).padStart(2, "0")}</span></div>{it.entregue && (
+                              <p className="mb-1 text-[10px] font-bold tracking-wider text-emerald-600 dark:text-emerald-400">
+                                PRODUTO ENTREGUE
+                              </p>
+                            )}
+                            <p className={it.entregue
+                              ? "font-medium text-black dark:text-white line-through opacity-60"
+                              : "font-medium text-black dark:text-white"
+                            }>{it.descricaoLivre || "Carga"}</p>
                             {it.adicionais?.map((adicional) => (
                               <p
                                 key={adicional.id}
-                                className="mb-2 text-sm"
+                                className={it.entregue ? "mb-2 text-sm line-through opacity-60" : "mb-2 text-sm"}
                               >
                                 <span className="font-medium text-black dark:text-white">
                                   {adicional.descricao}
@@ -1763,7 +1773,13 @@ async function confirmDeleteItem(password: string) {
                             </>}
                           </div>
 
-                          {(podeAlterarStatus || podeMarcarEntregue || podeExcluirItem) && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {(podeAlterarStatus || podeMarcarEntregue || podeExcluirItem || it.entregue) && <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+{it.entregue && (
+  <div className="col-span-2 sm:col-span-4 flex flex-col items-end gap-1 text-emerald-600 dark:text-emerald-400">
+    <span className="text-xs font-semibold">Entrega concluída</span>
+    <CheckCircle2 className="h-7 w-7" />
+  </div>
+)}
 {podeAlterarStatus && <>
                             <Button
                               type="button"

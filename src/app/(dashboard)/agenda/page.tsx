@@ -135,7 +135,9 @@ const printFieldOptions: { key: PrintField; label: string }[] = [
 ];
 
 const fieldClass =
-  "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30";
+  "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30";
+const textAreaClass =
+  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30";
 const labelClass = "mb-1.5 block text-sm font-medium";
 
 function dateString(date: Date) {
@@ -1303,16 +1305,16 @@ const load = useCallback(async () => {
                                 </p>
                               ) : (
                                 <div className="overflow-x-auto rounded-lg border border-border">
-                                  <table className="w-full min-w-[1050px] text-sm">
+                                  <table className="w-full min-w-[1425px] table-fixed text-sm">
                                     <thead className="bg-slate-100 text-left text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
                                       <tr>
-                                        <th className="w-16 px-3 py-3 text-center border-r border-border">Pos.</th>
-                                        <th className="min-w-[220px] px-3 py-3 border-r border-border">Cliente / Serviço</th>
-                                        <th className="min-w-[145px] px-3 py-3 border-r border-border">Telefone</th>
-                                        <th className="min-w-[110px] px-3 py-3 text-center border-r border-border">Localização</th>
-                                        <th className="min-w-[190px] px-3 py-3 border-r border-border">Informações</th>
-                                        <th className="min-w-[190px] px-3 py-3 border-r border-border">Observação / Extras</th>
-                                        <th className="min-w-[230px] px-3 py-3 border-r border-border">Ações</th>
+                                        <th className="w-[55px] min-w-[55px] max-w-[55px] px-3 py-3 text-center border-r border-border break-words [overflow-wrap:anywhere]">Pos.</th>
+                                        <th className="w-[343px] min-w-[343px] max-w-[343px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">Cliente / Serviço</th>
+                                        <th className="w-[156px] min-w-[156px] max-w-[156px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">Telefone</th>
+                                        <th className="w-[105px] min-w-[105px] max-w-[105px] px-3 py-3 text-center border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">Localização</th>
+                                        <th className="w-[205px] min-w-[205px] max-w-[205px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">Informações</th>
+                                        <th className="w-[278px] min-w-[278px] max-w-[278px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">Observação / Extras</th>
+                                        <th className="w-[270px] min-w-[270px] max-w-[270px] px-3 py-3 border-r border-border">Ações</th>
                                       </tr>
                                     </thead>
 
@@ -1322,7 +1324,7 @@ const load = useCallback(async () => {
                                           key={entry.id}
                                           className="border-t border-border bg-background align-top text-foreground hover:bg-muted/30"
                                         >
-                                          <td className="px-3 py-3 text-center border-r border-border">
+                                          <td className="w-[55px] min-w-[55px] max-w-[55px] px-3 py-3 text-center border-r border-border break-words [overflow-wrap:anywhere]">
                                             <div className="font-bold tabular-nums text-foreground">
                                               {String(index + 1).padStart(2, "0")}°
                                             </div>
@@ -1333,7 +1335,7 @@ const load = useCallback(async () => {
                                             )}
                                           </td>
 
-                                          <td className="px-3 py-3 border-r border-border">
+                                          <td className="w-[343px] min-w-[343px] max-w-[343px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
                                             <div className="font-bold text-foreground">
                                               {entry.clientName}
                                             </div>
@@ -1374,7 +1376,7 @@ const load = useCallback(async () => {
                                             )}
                                           </td>
 
-                                          <td className="whitespace-nowrap px-3 py-3 border-r border-border">
+                                          <td className="w-[156px] min-w-[156px] max-w-[156px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
                                             {entry.phone ? (
                                               <a
                                                 href={whatsappUrl(entry.phone)}
@@ -1389,7 +1391,7 @@ const load = useCallback(async () => {
                                             )}
                                           </td>
 
-                                          <td className="px-3 py-3 text-center border-r border-border">
+                                          <td className="w-[105px] min-w-[105px] max-w-[105px] px-3 py-3 text-center border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
                                             {entry.locationLink ? (
                                               <a
                                                 href={mapsUrl(entry.locationLink)}
@@ -1405,7 +1407,7 @@ const load = useCallback(async () => {
                                             )}
                                           </td>
 
-                                          <td className="px-3 py-3 border-r border-border">
+                                          <td className="w-[205px] min-w-[205px] max-w-[205px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
                                             <div className="flex flex-wrap gap-1.5">
                                               {entry.noComanda ? (
                                                 <span className="rounded bg-[#D2ECFF] px-2 py-1 text-[10px] font-bold text-[#054766] dark:bg-[#082940] dark:text-[#5FC2E9]">
@@ -1443,9 +1445,9 @@ const load = useCallback(async () => {
                                             </div>
                                           </td>
 
-                                          <td className="px-3 py-3 border-r border-border">
+                                          <td className="w-[278px] min-w-[278px] max-w-[278px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
                                             {entry.observation ? (
-                                              <p className="whitespace-pre-wrap break-words text-xs text-foreground">
+                                              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-foreground">
                                                 {entry.observation}
                                               </p>
                                             ) : (
@@ -1454,8 +1456,8 @@ const load = useCallback(async () => {
 
                                           </td>
 
-                                          <td className="px-3 py-3 border-r border-border">
-                                            <div className="flex flex-wrap items-center gap-1.5">
+                                          <td className="w-[270px] min-w-[270px] max-w-[270px] px-3 py-3 border-r border-border">
+                                            <div className="flex flex-wrap items-center justify-start gap-1.5">
                                               {canCreate && (<button
                                                 type="button"
                                                 onClick={() => {
@@ -1515,7 +1517,7 @@ const load = useCallback(async () => {
                                                 type="button"
                                                 onClick={() => void deleteClient(entry)}
                                                 disabled={selectedWeek.archived}
-                                                className="ml-auto rounded-md border border-[#D32222] bg-[#D32222] px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B51D1D] disabled:opacity-40"
+                                                className="rounded-md border border-[#D32222] bg-[#D32222] px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-[#B51D1D] disabled:opacity-40"
                                               >
                                                 Excluir
                                               </button>)}

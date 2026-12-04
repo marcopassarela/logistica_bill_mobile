@@ -194,16 +194,38 @@ export async function DELETE(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const id = typeof body.id === "string" ? body.id.trim() : "";
+    const ids: string[] = Array.isArray(body.ids)
+      ? [...new Set<string>(body.ids.filter((value: unknown): value is string =>
+          typeof value === "string" && value.trim().length > 0
+        ).map((value: string) => value.trim()))]
+      : [];
     const adminPassword = typeof body.adminPassword === "string" ? body.adminPassword : "";
 
-    if (!id && body.deleteAll !== true) {
-      return NextResponse.json({ error: "ID da diária obrigatório" }, { status: 400 });
+    if (!id && ids.length === 0 && body.deleteAll !== true) {
+      return NextResponse.json(
+        { error: "Selecione ao menos uma diária para excluir" },
+        { status: 400 },
+      );
     }
+
     if (!adminPassword) {
       return NextResponse.json({ error: "Informe a senha do administrador" }, { status: 400 });
     }
+
     if (!(await verifyAdminPassword(adminPassword))) {
       return NextResponse.json({ error: "Senha do administrador inválida" }, { status: 403 });
+    }
+
+    if (ids.length > 0) {
+      const result = await prisma.diaria.deleteMany({
+        where: { id: { in: ids } },
+      });
+
+      if (result.count > 0) {
+        after(() => publishDataChanged("diarias", "funcionarios", "caminhoes"));
+      }
+
+      return NextResponse.json({ ok: true, count: result.count });
     }
 
     if (body.deleteAll === true) {
@@ -214,12 +236,14 @@ export async function DELETE(req: NextRequest) {
 
     await prisma.diaria.delete({ where: { id } });
     after(() => publishDataChanged("diarias", "funcionarios", "caminhoes"));
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, count: 1 });
   } catch (error) {
     const code = prismaError(error);
+
     if (code === "P2025") {
       return NextResponse.json({ error: "Diária não encontrada" }, { status: 404 });
     }
+
     if (code === "P2003" || code === "P2014") {
       return NextResponse.json(
         { error: "Não é possível excluir esta diária porque existem registros vinculados." },

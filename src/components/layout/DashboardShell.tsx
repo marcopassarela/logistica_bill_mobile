@@ -32,6 +32,7 @@ export function DashboardShell({
   const { finishStartupTransition } = useStartupTransition();
   const [collapsed, setCollapsed] = useState(false);
 
+
   useEffect(() => {
     try {
       setCollapsed(window.localStorage.getItem("logisticas-bill-sidebar-collapsed") === "true");
@@ -39,6 +40,7 @@ export function DashboardShell({
       // O menu continua funcional mesmo se o armazenamento estiver indisponível.
     }
   }, []);
+
 
   useEffect(() => {
     window.history.scrollRestoration = "manual";
@@ -94,6 +96,7 @@ export function DashboardShell({
     <div className="min-h-screen bg-background text-foreground">
 
       <RealtimeSync />
+
       <Sidebar
         userName={userName}
         userRole={userRole}

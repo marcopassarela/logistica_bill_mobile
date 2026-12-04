@@ -185,7 +185,7 @@ export function Sidebar({
               onClick={onLogout}
               title="Sair"
               aria-label="Sair"
-              className="shrink-0 text-muted-foreground hover:text-destructive"
+              className="shrink-0 text-[#FB5061] hover:!text-[#FB5061]"
             >
               <LogOut className="h-4 w-4" />
             </Button>

@@ -29,24 +29,24 @@
 
   .dark {
     color-scheme: dark;
-    --background: 240 2.6% 14.1%;
+    --background: 180 2.2% 8.8%;
     --foreground: 0 0% 90%;
-    --card: 240 2.5% 16.1%;
+    --card: 180 1.5% 11%;
     --card-foreground: 0 0% 90%;
-    --primary: 240 2.2% 20%;
+    --primary: 180 1.1% 18%;
     --primary-foreground: 0 0% 95%;
-    --secondary: 240 2.5% 18%;
+    --secondary: 180 1.1% 18%;
     --secondary-foreground: 0 0% 90%;
-    --muted: 240 2.5% 18%;
+    --muted: 180 1.1% 18%;
     --muted-foreground: 0 0% 65%;
-    --accent: 240 2.2% 20%;
+    --accent: 180 1.1% 18%;
     --accent-foreground: 0 0% 95%;
     --destructive: 0 55% 38%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 2% 25%;
-    --input: 240 2% 25%;
+    --border: 180 1% 24%;
+    --input: 180 1.1% 18%;
     --ring: 0 0% 62%;
-    --sidebar: 240 3.1% 12.9%;
+    --sidebar: 180 2.2% 8.8%;
     --sidebar-foreground: 0 0% 90%;
   }
 
@@ -496,4 +496,24 @@ input.login-input-field:focus-visible {
     color: #555 !important;
     font-size: 7pt !important;
   }
+}
+/* GLOBAL_DARK_THEME_TUNING */
+.dark input:not([type="checkbox"]):not([type="radio"]),
+.dark select,
+.dark textarea {
+  background-color: #2D2E2E !important;
+}
+
+.dark input:not([type="checkbox"]):not([type="radio"]):focus,
+.dark select:focus,
+.dark textarea:focus {
+  background-color: #161717 !important;
+}
+
+.dark :where(
+  button:not([class*="hover:bg-"]):not([class*="bg-"]),
+  a:not([class*="hover:bg-"]):not([class*="bg-"]),
+  [role="button"]:not([class*="hover:bg-"]):not([class*="bg-"])
+):hover {
+  background-color: #2D2E2E;
 }

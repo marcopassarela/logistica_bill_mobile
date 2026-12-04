@@ -1384,7 +1384,7 @@ async function confirmDeleteItem(password: string) {
                 <div className="flex items-center justify-between">
                   <Label>Itens da carga *</Label>
 
-                  <Button type="button" variant="outline" size="sm" onClick={addItem} disabled={editingId ? !podeEditar : !podeCriar}>
+                  <Button type="button" variant="outline" size="sm" className="dark:bg-[#2D2E2E] dark:hover:bg-[#161717] dark:active:bg-[#161717]" onClick={addItem} disabled={editingId ? !podeEditar : !podeCriar}>
                     <Plus className="mr-1 h-3.5 w-3.5" /> Item
                   </Button>
                 </div>
@@ -1411,9 +1411,8 @@ async function confirmDeleteItem(password: string) {
                     <div className="space-y-2">
                       <Button
                         type="button"
-                        size="sm"
                         variant="outline"
-                        className="w-full sm:w-auto"
+                        className="w-full sm:w-auto dark:bg-[#2D2E2E] dark:hover:bg-[#161717] dark:active:bg-[#161717]"
                         onClick={() => addAdicional(item.key)}
                       >
                         <Plus className="mr-1 h-4 w-4" />

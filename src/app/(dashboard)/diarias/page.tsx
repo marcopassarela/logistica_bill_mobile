@@ -46,6 +46,7 @@ export default function DiariasPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const pendingMutationIds = useRef(new Set<string>());
@@ -263,25 +264,28 @@ export default function DiariasPage() {
     return true;
   }
 
-  async function confirmDeleteAll(adminPassword: string) {
+  async function confirmDeleteSelected(adminPassword: string) {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return false;
+
     const response = await fetch("/api/diarias", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ deleteAll: true, adminPassword }),
+      body: JSON.stringify({ ids, adminPassword }),
     });
 
     if (!response.ok) {
-      throw new Error(await readError(response, "Não foi possível excluir todas as diárias."));
+      throw new Error(await readError(response, "Não foi possível excluir as diárias selecionadas."));
     }
 
     const result = await response.json();
+    setDiarias((list) => list.filter((d) => !ids.includes(d.id)));
+    setSelectedIds(new Set());
     setDeleteAllOpen(false);
     setNotice(`${result.count} diária(s) excluída(s) com sucesso.`);
     setError("");
-    setDiarias([]);
     return true;
   }
-
   const filteredDiarias = filterFuncionarioId
     ? diarias.filter((d) => d.funcionarioId === filterFuncionarioId)
     : diarias;
@@ -379,17 +383,22 @@ export default function DiariasPage() {
         <Card className="lg:col-span-3 lg:flex lg:max-h-[calc(100vh-12rem)] lg:flex-col">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <CardTitle className="text-base">Diárias registradas</CardTitle>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-3">
               <span className="text-sm font-semibold text-slate-900 dark:text-white">Total: {formatCurrency(total)}</span>
+              {selectedIds.size > 0 && (
+                <span className="text-xs font-medium text-muted-foreground">
+                  {selectedIds.size} selecionada(s)
+                </span>
+              )}
               <Button
                 type="button"
                 size="sm"
                 variant="destructive"
                 onClick={() => setDeleteAllOpen(true)}
-                disabled={loading || diarias.length === 0}
+                disabled={loading || selectedIds.size === 0}
               >
                 <Trash2 className="mr-1.5 h-4 w-4" />
-                Apagar todas
+                Apagar
               </Button>
             </div>
           </CardHeader>
@@ -419,13 +428,29 @@ export default function DiariasPage() {
             ) : (
               <div className="space-y-2">
                 {filteredDiarias.map((d) => (
-                  <div key={d.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
+                  <div key={d.id} className={`flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${selectedIds.has(d.id) ? "border-primary/60 bg-accent/40" : ""}`}>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(d.id)}
+                        onChange={(e) => {
+                          setSelectedIds((current) => {
+                            const next = new Set(current);
+                            if (e.target.checked) next.add(d.id);
+                            else next.delete(d.id);
+                            return next;
+                          });
+                        }}
+                        aria-label={`Selecionar diária de ${d.funcionario?.nome || "funcionário"}`}
+                        className="h-4 w-4 shrink-0 cursor-pointer accent-primary"
+                      />
+                      <div className="min-w-0">
                       <p className="font-medium">{d.funcionario?.nome || "Funcionário não encontrado"}</p>
                       <p className="text-xs text-muted-foreground">
                         {formatDate(d.data)}  {d.caminhao?.placa || "Sem caminhão"}
                         {d.observacao ? `  ${d.observacao}` : ""}
                       </p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center justify-end gap-2">
                       <span className="font-semibold text-foreground">{formatCurrency(Number(d.valor))}</span>
@@ -455,9 +480,9 @@ export default function DiariasPage() {
       <AdminPasswordModal
         open={deleteAllOpen}
         onOpenChange={setDeleteAllOpen}
-        onConfirm={confirmDeleteAll}
-        title="Apagar todas as diárias?"
-        description="Esta ação excluirá permanentemente todas as diárias cadastradas, de todos os meses. Funcionários, caminhões e faltas serão preservados. Digite a senha do administrador para continuar."
+        onConfirm={confirmDeleteSelected}
+        title={`Apagar ${selectedIds.size} diária(s)?`}
+        description={`Esta ação excluirá permanentemente somente as ${selectedIds.size} diária(s) selecionada(s). Digite a senha do administrador para continuar.`}
       />
     </div>
   );

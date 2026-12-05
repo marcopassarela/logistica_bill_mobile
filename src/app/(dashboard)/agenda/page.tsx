@@ -370,7 +370,7 @@ const load = useCallback(async () => {
       const date = addDays(selectedWeek.startDate, index);
       return {
         date,
-        label: ["Segunda", "Terça", "Quarta", "Quinta", "Sexta"][index],
+        label: ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira"],
         routes: selectedWeek.routes
           .filter((route) => route.date === date)
           .sort((a, b) => a.regionCode.localeCompare(b.regionCode)),

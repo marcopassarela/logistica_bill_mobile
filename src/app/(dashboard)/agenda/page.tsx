@@ -7,7 +7,7 @@ import { useUserAccess } from "@/components/layout/UserAccessContext";
 import {
   CalendarDays, Plus, RefreshCw, Truck, Users, MapPin,
   ChevronDown, Lock, Unlock, X, Trash2,
-  CornerDownRight,
+  CornerDownRight, Download,
 } from "lucide-react";
 
 type Employee = {
@@ -221,6 +221,7 @@ export default function AgendaPage() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printMode, setPrintMode] = useState<"print" | "backup">("print");
   const [printRequested, setPrintRequested] = useState(false);
   const [printDate, setPrintDate] = useState("all");
   const [printFields, setPrintFields] = useState<Record<PrintField, boolean>>({
@@ -253,6 +254,9 @@ const [extraEntryId, setExtraEntryId] = useState("");
   const [showDeleteWeek, setShowDeleteWeek] = useState(false);
   const [deleteWeekPassword, setDeleteWeekPassword] = useState("");
   const [savingWeekAction, setSavingWeekAction] = useState(false);
+  const [showRestoreWeek, setShowRestoreWeek] = useState(false);
+  const [showArchiveWeek, setShowArchiveWeek] = useState(false);
+  const [weekActionPassword, setWeekActionPassword] = useState("");
 
   const [routeToDelete, setRouteToDelete] = useState<AgendaRoute | null>(null);
   const [deleteRoutePassword, setDeleteRoutePassword] = useState("");
@@ -483,14 +487,22 @@ const load = useCallback(async () => {
     }
   }
 
-  async function toggleWeekArchive() {
+  async function toggleWeekArchive(confirmed = false) {
     if (!selectedWeek) return;
 
+    if (selectedWeek.archived && !confirmed) {
+      setWeekActionPassword("");
+      setShowRestoreWeek(true);
+      return;
+    }
+
     const action = selectedWeek.archived ? "restaurar" : "arquivar";
-    const confirmed = window.confirm(
-      `Deseja realmente ${action} esta semana?`
-    );
-    if (!confirmed) return;
+
+    if (!selectedWeek.archived && !confirmed) {
+      setWeekActionPassword("");
+      setShowArchiveWeek(true);
+      return;
+    }
 
     setSavingWeekAction(true);
     setError("");
@@ -500,7 +512,10 @@ const load = useCallback(async () => {
       const response = await fetch(`/api/agenda/weeks/${selectedWeek.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ archived: !selectedWeek.archived }),
+        body: JSON.stringify({
+          archived: !selectedWeek.archived,
+          password: weekActionPassword,
+        }),
       });
 
       const data = await response.json();
@@ -508,6 +523,12 @@ const load = useCallback(async () => {
         throw new Error(errorMessage(data, `Não foi possível ${action} a semana.`));
       }
 
+      if (selectedWeek.archived) {
+        setShowRestoreWeek(false);
+      } else {
+        setShowArchiveWeek(false);
+      }
+      setWeekActionPassword("");
       setSuccess(selectedWeek.archived
         ? "Semana restaurada com sucesso."
         : "Semana arquivada com sucesso."
@@ -929,15 +950,16 @@ const load = useCallback(async () => {
   }
 
   function printAgenda() {
+    setPrintMode("print");
     setPrintDate("all");
     setShowPrintModal(true);
   }
 
-  function confirmPrintAgenda() {
+  async function confirmPrintAgenda() {
     if (!selectedWeek) return;
 
     if (!Object.values(printFields).some(Boolean)) {
-      setError("Selecione pelo menos um campo para imprimir.");
+      setError("Selecione pelo menos um campo para continuar.");
       return;
     }
 
@@ -952,6 +974,7 @@ const load = useCallback(async () => {
 
     setError("");
     setSuccess("");
+
     setShowPrintModal(false);
     setPrintRequested(true);
   }
@@ -1115,10 +1138,31 @@ const load = useCallback(async () => {
                 Editar nome
               </button>)}
 
+              {canExport && selectedWeek.archived && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrintMode("backup");
+                    setPrintDate("all");
+                    setShowPrintModal(true);
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  <Download className="h-4 w-4" />
+                  Baixar backup
+                </button>
+              )}
               {canArchive && (<button
                 type="button"
                 disabled={savingWeekAction}
-                onClick={() => void toggleWeekArchive()}
+                onClick={() => {
+                  if (selectedWeek.archived) {
+                    setWeekActionPassword("");
+      setShowRestoreWeek(true);
+                  } else {
+                    void toggleWeekArchive();
+                  }
+                }}
                 className="rounded-lg border px-3 py-2 text-xs font-medium hover:bg-muted disabled:opacity-50"
               >
                 {savingWeekAction
@@ -2545,15 +2589,165 @@ const load = useCallback(async () => {
           </section>
         </ModalPortal>
       )}
+      {showArchiveWeek && selectedWeek && !selectedWeek.archived && canArchive && (
+        <ModalPortal>
+          <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-md space-y-5 rounded-xl border bg-background p-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Arquivar semana</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Deseja arquivar esta semana?
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowArchiveWeek(false);
+                    setWeekActionPassword("");
+                  }}
+                  disabled={savingWeekAction}
+                  className="rounded-md p-2 hover:bg-muted"
+                  aria-label="Fechar"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-sm font-medium">
+                  {selectedWeek.label || `Semana de ${formatDate(selectedWeek.startDate)}`}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatDate(selectedWeek.startDate)} a {formatDate(addDays(selectedWeek.startDate, 4))}
+                </p>
+              </div>
+
+              <p className="text-sm text-muted-foreground">
+                A semana será arquivada e deixará de aparecer entre as semanas ativas. Você poderá restaurá-la posteriormente.
+              </p>
+
+              <div>
+                <label className={labelClass}>Senha de administrador *</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={weekActionPassword}
+                  onChange={(event) => setWeekActionPassword(event.target.value)}
+                  className={fieldClass}
+                  placeholder="Digite a senha de administrador"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowArchiveWeek(false);
+                    setWeekActionPassword("");
+                  }}
+                  disabled={savingWeekAction}
+                  className="rounded-lg border px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleWeekArchive(true)}
+                  disabled={savingWeekAction || !weekActionPassword.trim()}
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {savingWeekAction ? "Arquivando..." : "Confirmar arquivamento"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
+      {showRestoreWeek && selectedWeek && selectedWeek.archived && canArchive && (
+        <ModalPortal>
+          <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-md space-y-5 rounded-xl border bg-background p-5 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold">Restaurar semana</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Deseja restaurar esta semana arquivada?
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRestoreWeek(false);
+                    setWeekActionPassword("");
+                  }}
+                  disabled={savingWeekAction}
+                  className="rounded-md p-2 hover:bg-muted"
+                  aria-label="Fechar"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="rounded-lg border bg-muted/40 p-3">
+                <p className="text-sm font-medium">
+                  {selectedWeek.label || `Semana de ${formatDate(selectedWeek.startDate)}`}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatDate(selectedWeek.startDate)} a {formatDate(addDays(selectedWeek.startDate, 4))}
+                </p>
+              </div>
+
+              <p className="text-sm text-muted-foreground">
+                A semana voltará a ficar ativa e poderá ser visualizada e editada normalmente na Agenda.
+              </p>
+
+              <div>
+                <label className={labelClass}>Senha de administrador *</label>
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={weekActionPassword}
+                  onChange={(event) => setWeekActionPassword(event.target.value)}
+                  className={fieldClass}
+                  placeholder="Digite a senha de administrador"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRestoreWeek(false);
+                    setWeekActionPassword("");
+                  }}
+                  disabled={savingWeekAction}
+                  className="rounded-lg border px-4 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void toggleWeekArchive(true)}
+                  disabled={savingWeekAction || !weekActionPassword.trim()}
+                  className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  {savingWeekAction ? "Restaurando..." : "Confirmar restauração"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
       {showPrintModal && selectedWeek && canExport && (
         <ModalPortal>
           <div className="agenda-no-print fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
           <div className="max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto rounded-xl border bg-background p-5 shadow-xl">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold">Configurar impressão</h2>
+                <h2 className="text-lg font-semibold">{printMode === "backup" ? "Configurar impressão do backup" : "Configurar impressão"}</h2>
                 <p className="text-sm text-muted-foreground">
-                  Escolha o período e as informações que aparecerão na agenda.
+                  {printMode === "backup" ? "Escolha o período e as informações da semana arquivada que deseja imprimir ou salvar em PDF." : "Escolha o período e as informações que aparecerão na agenda."}
                 </p>
               </div>
               <button
@@ -2567,7 +2761,7 @@ const load = useCallback(async () => {
             </div>
 
             <div>
-              <label className={labelClass}>Data para imprimir</label>
+              <label className={labelClass}>{printMode === "backup" ? "Período do backup" : "Data para imprimir"}</label>
               <select
                 value={printDate}
                 onChange={(event) => setPrintDate(event.target.value)}
@@ -2632,11 +2826,11 @@ const load = useCallback(async () => {
               </button>
               <button
                 type="button"
-                onClick={confirmPrintAgenda}
+                onClick={() => void confirmPrintAgenda()}
                 disabled={!Object.values(printFields).some(Boolean)}
                 className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
               >
-                Imprimir agenda
+                {printMode === "backup" ? "Imprimir backup" : "Imprimir agenda"}
               </button>
             </div>
           </div>

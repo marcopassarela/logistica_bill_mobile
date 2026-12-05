@@ -10,6 +10,7 @@ type Context = { params: Promise<{ id: string }> };
 const updateSchema = z.object({
   label: z.string().trim().max(100).nullable().optional(),
   archived: z.boolean().optional(),
+  password: z.string().min(1).optional(),
 });
 
 const deleteSchema = z.object({
@@ -32,6 +33,24 @@ export async function PATCH(req: NextRequest, { params }: Context) {
 
     const access = await requirePermission(permission);
     if (access.response) return access.response;
+
+    if (parsed.data.archived !== undefined) {
+      if (!parsed.data.password) {
+        return NextResponse.json(
+          { error: "Informe a senha de administrador." },
+          { status: 400 }
+        );
+      }
+
+      const validPassword = await verifyAdminPassword(parsed.data.password);
+
+      if (!validPassword) {
+        return NextResponse.json(
+          { error: "Senha de administrador incorreta." },
+          { status: 403 }
+        );
+      }
+    }
 
     const { id } = await params;
     const existing = await prisma.agendaWeek.findUnique({ where: { id } });
@@ -64,7 +83,10 @@ export async function PATCH(req: NextRequest, { params }: Context) {
               : "AGENDA_SEMANA_RESTAURADA",
           entity: "AgendaWeek",
           entityId: id,
-          details: parsed.data,
+          details: {
+            ...(parsed.data.label !== undefined ? { label: parsed.data.label } : {}),
+            ...(parsed.data.archived !== undefined ? { archived: parsed.data.archived } : {}),
+          },
         },
       });
 

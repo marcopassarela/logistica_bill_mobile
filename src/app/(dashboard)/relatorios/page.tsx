@@ -592,7 +592,7 @@ export default function RelatoriosPage() {
             display: none !important;
           }
           #report-print th, #report-print td {
-            border: 0.5pt solid #c8c8c8 !important;
+            border: 0.4pt solid #666666 !important;
             padding: 1px 2px !important;
             color: #111 !important;
             white-space: normal !important;
@@ -604,9 +604,19 @@ export default function RelatoriosPage() {
           #report-print tr { break-inside: avoid; }
           #report-print .report-summary { border: 0 !important; }
           #report-print .report-summary > div {
-            border: 1px solid #e5e7eb !important;
+            border: 0.4pt solid #666666 !important;
           }
           #report-print .report-note { color: #444 !important; }
+          #report-print, #report-print * {
+            border-color: #666666 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          #report-print * {
+            border-width: 0.4pt !important;
+            border-style: solid !important;
+          }
         }
       `}</style>
 

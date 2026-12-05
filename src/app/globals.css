@@ -242,16 +242,16 @@ input.login-input-field:focus-visible {
     color: #111 !important;
   }
 
-  body > *:not(#agenda-print) {
+  body:has(#agenda-print) > *:not(#agenda-print) {
     display: none !important;
   }
 
-  body * {
+  body:has(#agenda-print) * {
     visibility: hidden !important;
   }
 
-  #agenda-print,
-  #agenda-print * {
+  body:has(#agenda-print) #agenda-print,
+  body:has(#agenda-print) #agenda-print * {
     visibility: visible !important;
     box-sizing: border-box !important;
   }
@@ -273,7 +273,7 @@ input.login-input-field:focus-visible {
     line-height: 1.35 !important;
   }
 
-  .agenda-no-print {
+  body:has(#agenda-print) .agenda-no-print {
     display: none !important;
   }
 
@@ -281,7 +281,7 @@ input.login-input-field:focus-visible {
     display: block !important;
     margin-bottom: 12px !important;
     padding-bottom: 9px !important;
-    border-bottom: 1px solid #ccc !important;
+    border-bottom: 0.4pt solid #666666 !important;
   }
 
   #agenda-print .agenda-print-brand {
@@ -313,7 +313,7 @@ input.login-input-field:focus-visible {
   #agenda-print .agenda-print-heading {
     margin-top: 10px !important;
     padding-top: 8px !important;
-    border-top: 1px solid #e5e5e5 !important;
+    border-top: 0.4pt solid #666666 !important;
   }
 
   #agenda-print .agenda-print-heading h2 {
@@ -363,7 +363,7 @@ input.login-input-field:focus-visible {
     width: 100% !important;
     margin: 0 0 12px !important;
     padding: 9px !important;
-    border: 1px solid #cbd3dd !important;
+    border: 0.4pt solid #666666 !important;
     border-radius: 6px !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
@@ -376,7 +376,7 @@ input.login-input-field:focus-visible {
     gap: 8px !important;
     margin-bottom: 7px !important;
     padding-bottom: 6px !important;
-    border-bottom: 1px solid #dce2e9 !important;
+    border-bottom: 0.4pt solid #666666 !important;
   }
 
   #agenda-print .agenda-print-eyebrow {
@@ -397,7 +397,7 @@ input.login-input-field:focus-visible {
   #agenda-print .agenda-print-status {
     display: inline-block !important;
     padding: 3px 6px !important;
-    border: 1px solid #cbd3dd !important;
+    border: 0.4pt solid #666666 !important;
     border-radius: 4px !important;
     color: #465468 !important;
     font-size: 7pt !important;
@@ -415,7 +415,7 @@ input.login-input-field:focus-visible {
     display: block !important;
     min-width: 0 !important;
     padding: 4px 5px !important;
-    border: 1px solid #e0e5eb !important;
+    border: 0.4pt solid #666666 !important;
     border-radius: 4px !important;
   }
 
@@ -453,7 +453,7 @@ input.login-input-field:focus-visible {
     display: table-cell !important;
     min-width: 0 !important;
     padding: 4px !important;
-    border: 0.5pt solid #c8c8c8 !important;
+    border: 0.4pt solid #666666 !important;
     border-radius: 0 !important;
     color: #111 !important;
     background: #fff !important;
@@ -492,7 +492,7 @@ input.login-input-field:focus-visible {
     gap: 8px !important;
     margin-top: 12px !important;
     padding-top: 6px !important;
-    border-top: 1px solid #ccc !important;
+    border-top: 0.4pt solid #666666 !important;
     color: #555 !important;
     font-size: 7pt !important;
   }

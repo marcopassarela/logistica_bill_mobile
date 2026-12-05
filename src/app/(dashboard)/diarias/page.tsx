@@ -55,6 +55,7 @@ export default function DiariasPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [filterFuncionarioId, setFilterFuncionarioId] = useState("");
+  const [filterData, setFilterData] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -288,9 +289,15 @@ export default function DiariasPage() {
     setError("");
     return true;
   }
-  const filteredDiarias = filterFuncionarioId
-    ? diarias.filter((d) => d.funcionarioId === filterFuncionarioId)
-    : diarias;
+  const filteredDiarias = diarias.filter((d) => {
+    const funcionarioCorresponde =
+      !filterFuncionarioId || d.funcionarioId === filterFuncionarioId;
+
+    const dataCorresponde =
+      !filterData || new Date(d.data).toISOString().slice(0, 10) === filterData;
+
+    return funcionarioCorresponde && dataCorresponde;
+  });
   const total = filteredDiarias.reduce((sum, d) => sum + Number(d.valor), 0);
 
   return (
@@ -405,19 +412,33 @@ export default function DiariasPage() {
             </div>
           </CardHeader>
           <CardContent className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-            <div className="mb-4 space-y-2">
-              <Label htmlFor="filtro-diarias">Filtrar por funcionário</Label>
-              <select
-                id="filtro-diarias"
-                value={filterFuncionarioId}
-                onChange={(e) => setFilterFuncionarioId(e.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Todos os funcionários</option>
-                {funcionarios.map((f) => (
-                  <option key={f.id} value={f.id}>{f.nome}</option>
-                ))}
-              </select>
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="filtro-diarias">Filtrar por funcionário</Label>
+                <select
+                  id="filtro-diarias"
+                  value={filterFuncionarioId}
+                  onChange={(e) => setFilterFuncionarioId(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Todos os funcionários</option>
+                  {funcionarios.map((f) => (
+                    <option key={f.id} value={f.id}>{f.nome}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="filtro-data-diarias">Filtrar por data</Label>
+                <input
+                  id="filtro-data-diarias"
+                  type="date"
+                  value={filterData}
+                  onChange={(e) => setFilterData(e.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  style={{ height: "40px", minHeight: "40px", maxHeight: "40px", boxSizing: "border-box" }}
+                />
+              </div>
             </div>
             {loading ? (
               <RecordListSkeleton rows={3} />

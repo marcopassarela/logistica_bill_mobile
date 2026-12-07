@@ -1234,8 +1234,8 @@ const load = useCallback(async () => {
                   Nenhum resultado encontrado.
                 </div>
               ) : filteredDays.map((day) => (
-                <section key={day.date} className="w-full min-w-0 rounded-xl border border-indigo-600 bg-card text-card-foreground">
-                  <header className="flex items-center justify-between border-b rounded-t-xl border-indigo-600 dark:border-indigo-800 bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 dark:from-indigo-950 dark:via-indigo-900 dark:to-blue-900 p-3 text-white">
+                <section key={day.date} className="w-full min-w-0 rounded-xl overflow-hidden border border-indigo-600 bg-card text-card-foreground">
+                  <header className="flex items-center justify-between border-b border-indigo-600 dark:border-indigo-800 bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 dark:from-indigo-950 dark:via-indigo-900 dark:to-blue-900 p-3 text-white">
                     <div>
                       <h2 className="font-semibold">{day.label}</h2>
                       <p className="text-xs text-white/80">{formatDate(day.date)}</p>

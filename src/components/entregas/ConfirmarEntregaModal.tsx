@@ -54,6 +54,10 @@ export function ConfirmarEntregaModal({
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const assinaturaCanvasRef = useRef<HTMLCanvasElement>(null);
+  const assinaturaDesenhandoRef = useRef(false);
+  const [assinaturaAtiva, setAssinaturaAtiva] = useState(false);
+  const [assinaturaTemTraco, setAssinaturaTemTraco] = useState(false);
 
   function pararCamera() {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -72,6 +76,8 @@ export function ConfirmarEntregaModal({
       setPreview(null);
       setObservacao("");
       setErro("");
+      setAssinaturaAtiva(false);
+      setAssinaturaTemTraco(false);
       setCarregando(false);
       setEnviando(false);
     }
@@ -126,6 +132,31 @@ export function ConfirmarEntregaModal({
   }, [preview]);
 
   useEffect(() => {
+    if (!assinaturaAtiva) return;
+
+    const canvas = assinaturaCanvasRef.current;
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const proporcao = window.devicePixelRatio || 1;
+
+    canvas.width = Math.round(rect.width * proporcao);
+    canvas.height = Math.round(rect.height * proporcao);
+
+    const contexto = canvas.getContext("2d");
+    if (!contexto) return;
+
+    contexto.setTransform(proporcao, 0, 0, proporcao, 0, 0);
+    contexto.fillStyle = "#ffffff";
+    contexto.fillRect(0, 0, rect.width, rect.height);
+    contexto.strokeStyle = "#111827";
+    contexto.lineWidth = 3;
+    contexto.lineCap = "round";
+    contexto.lineJoin = "round";
+    setAssinaturaTemTraco(false);
+  }, [assinaturaAtiva]);
+
+  useEffect(() => {
     if (!cameraAtiva) return;
 
     const video = videoRef.current;
@@ -153,6 +184,95 @@ export function ConfirmarEntregaModal({
       video.srcObject = null;
     };
   }, [cameraAtiva]);
+  const ultimoPontoAssinaturaRef = useRef<{ x: number; y: number } | null>(null);
+
+  function iniciarAssinaturaDesenho(event: React.PointerEvent<HTMLCanvasElement>) {
+    const canvas = assinaturaCanvasRef.current;
+    const contexto = canvas?.getContext("2d");
+    if (!canvas || !contexto || enviando) return;
+
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    assinaturaDesenhandoRef.current = true;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+
+    ultimoPontoAssinaturaRef.current = { x, y };
+
+    contexto.beginPath();
+    contexto.arc(x, y, 1.4, 0, Math.PI * 2);
+    contexto.fill();
+    contexto.beginPath();
+    contexto.moveTo(x, y);
+
+    setAssinaturaTemTraco(true);
+  }
+
+  function desenharAssinatura(event: React.PointerEvent<HTMLCanvasElement>) {
+    if (!assinaturaDesenhandoRef.current) return;
+
+    const canvas = assinaturaCanvasRef.current;
+    const contexto = canvas?.getContext("2d");
+    if (!canvas || !contexto) return;
+
+    event.preventDefault();
+
+    const rect = canvas.getBoundingClientRect();
+    const pontoAtual = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+
+    const pontoAnterior = ultimoPontoAssinaturaRef.current;
+    if (!pontoAnterior) {
+      ultimoPontoAssinaturaRef.current = pontoAtual;
+      return;
+    }
+
+    const meioX = (pontoAnterior.x + pontoAtual.x) / 2;
+    const meioY = (pontoAnterior.y + pontoAtual.y) / 2;
+
+    contexto.quadraticCurveTo(
+      pontoAnterior.x,
+      pontoAnterior.y,
+      meioX,
+      meioY
+    );
+    contexto.stroke();
+
+    ultimoPontoAssinaturaRef.current = pontoAtual;
+  }
+
+  function finalizarAssinaturaDesenho() {
+    const canvas = assinaturaCanvasRef.current;
+    const contexto = canvas?.getContext("2d");
+    const ponto = ultimoPontoAssinaturaRef.current;
+
+    if (assinaturaDesenhandoRef.current && contexto && ponto) {
+      contexto.lineTo(ponto.x, ponto.y);
+      contexto.stroke();
+    }
+
+    assinaturaDesenhandoRef.current = false;
+    ultimoPontoAssinaturaRef.current = null;
+  }
+  function limparAssinatura() {
+    const canvas = assinaturaCanvasRef.current;
+    const contexto = canvas?.getContext("2d");
+    if (!canvas || !contexto) return;
+
+    contexto.save();
+    contexto.setTransform(1, 0, 0, 1, 0, 0);
+    contexto.fillStyle = "#ffffff";
+    contexto.fillRect(0, 0, canvas.width, canvas.height);
+    contexto.restore();
+    assinaturaDesenhandoRef.current = false;
+    setAssinaturaTemTraco(false);
+  }
+
+
   async function ativarCamera() {
     setErro("");
 
@@ -207,6 +327,84 @@ export function ConfirmarEntregaModal({
     }
 
     return blob;
+  }
+  async function selecionarFoto(arquivo: File) {
+    if (!arquivo.type.startsWith("image/")) {
+      setErro("Selecione um arquivo de imagem válido.");
+      return;
+    }
+
+    setCarregando(true);
+    setErro("");
+    const imagemUrl = URL.createObjectURL(arquivo);
+
+    try {
+      const imagem = new Image();
+      await new Promise<void>((resolve, reject) => {
+        imagem.onload = () => resolve();
+        imagem.onerror = () => reject(new Error("Não foi possível abrir a imagem selecionada."));
+        imagem.src = imagemUrl;
+      });
+
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        throw new Error("Não foi possível processar a imagem.");
+      }
+
+      const proporcaoAlvo = 3 / 4;
+      let sx = 0;
+      let sy = 0;
+      let larguraFonte = imagem.naturalWidth;
+      let alturaFonte = imagem.naturalHeight;
+
+      if (larguraFonte / alturaFonte > proporcaoAlvo) {
+        larguraFonte = alturaFonte * proporcaoAlvo;
+        sx = (imagem.naturalWidth - larguraFonte) / 2;
+      } else {
+        alturaFonte = larguraFonte / proporcaoAlvo;
+        sy = (imagem.naturalHeight - alturaFonte) / 2;
+      }
+
+      const maiorLadoOriginal = Math.max(larguraFonte, alturaFonte);
+      const resolucoes = [2560, 2400, 2200, 2000, 1800, 1600, 1400, 1200];
+      const qualidades = [0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64];
+
+      let fotoFinal: Blob | null = null;
+
+      for (const limiteResolucao of resolucoes) {
+        const proporcao = Math.min(1, limiteResolucao / maiorLadoOriginal);
+        canvas.width = Math.round(larguraFonte * proporcao);
+        canvas.height = Math.round(alturaFonte * proporcao);
+
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(imagem, sx, sy, larguraFonte, alturaFonte, 0, 0, canvas.width, canvas.height);
+
+        for (const qualidade of qualidades) {
+          const blob = await gerarJPEG(canvas, qualidade);
+          if (blob.size <= MAX_BYTES) {
+            fotoFinal = blob;
+            break;
+          }
+        }
+
+        if (fotoFinal) break;
+      }
+
+      if (!fotoFinal || fotoFinal.size > MAX_BYTES) {
+        throw new Error("Não foi possível reduzir a imagem para 2 MB.");
+      }
+
+      setFoto(fotoFinal);
+      setPreview(URL.createObjectURL(fotoFinal));
+      pararCamera();
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : "Erro ao selecionar a imagem.");
+    } finally {
+      URL.revokeObjectURL(imagemUrl);
+      setCarregando(false);
+    }
   }
   async function capturarFoto() {
     const video = videoRef.current;
@@ -306,15 +504,29 @@ export function ConfirmarEntregaModal({
       return;
     }
 
+    const canvas = assinaturaCanvasRef.current;
+    if (!canvas || !assinaturaTemTraco) {
+      setErro("A assinatura do cliente é obrigatória.");
+      return;
+    }
+
     setEnviando(true);
     setErro("");
 
     try {
+      const assinaturaBlob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Não foi possível preparar a assinatura."));
+        }, "image/png");
+      });
+
       const formData = new FormData();
       formData.append(
         "file",
         new File([foto], "comprovante.jpg", { type: "image/jpeg" })
       );
+      formData.append("assinatura", assinaturaBlob, "assinatura.png");
       formData.append("observacao", observacao.trim());
 
       const response = await fetch(
@@ -355,7 +567,60 @@ export function ConfirmarEntregaModal({
       className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
-      {cameraAtiva ? (
+      {assinaturaAtiva ? (
+        <div
+          className="fixed inset-0 z-[10003] flex flex-col bg-white text-gray-900"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className="flex shrink-0 items-center justify-center border-b px-5 py-4">
+            <span className="text-lg font-semibold">Assinatura do cliente</span>
+          </header>
+
+          <div className="flex min-h-0 flex-1 flex-col p-3">
+            <p className="mb-2 text-center text-sm text-gray-500">
+              Assine no espaço abaixo usando o dedo
+            </p>
+            <div className="min-h-0 flex-1 overflow-hidden rounded-xl border-2 border-dashed border-gray-300">
+              <canvas
+                ref={assinaturaCanvasRef}
+                className="h-full w-full touch-none"
+                onPointerDown={iniciarAssinaturaDesenho}
+                onPointerMove={desenharAssinatura}
+                onPointerUp={finalizarAssinaturaDesenho}
+                onPointerCancel={finalizarAssinaturaDesenho}
+                onLostPointerCapture={finalizarAssinaturaDesenho}
+              />
+            </div>
+          </div>
+
+          {erro && (
+            <p role="alert" className="px-3 pb-2 text-center text-sm text-red-600">
+              {erro}
+            </p>
+          )}
+          <footer className="flex shrink-0 gap-3 border-t p-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={enviando}
+              onClick={limparAssinatura}
+              className="h-12 flex-1"
+            >
+              Limpar assinatura
+            </Button>
+            <Button
+              type="button"
+              disabled={!assinaturaTemTraco || enviando}
+              onClick={() => void confirmarEntrega()}
+              className="h-12 flex-1"
+            >
+              {enviando ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Enviando...</>
+              ) : "Enviar"}
+            </Button>
+          </footer>
+        </div>
+      ) : cameraAtiva ? (
         <div
           className="fixed inset-0 z-[10002] flex flex-col bg-black text-white"
           onClick={(event) => event.stopPropagation()}
@@ -500,6 +765,17 @@ export function ConfirmarEntregaModal({
                   <RefreshCw className="h-4 w-4" />
                   Tirar outra fotografia
                 </Button>
+                <Button
+                  type="button"
+                  className="w-full"
+                  disabled={enviando}
+                  onClick={() => {
+                    setErro("");
+                    setAssinaturaAtiva(true);
+                  }}
+                >
+                  Assinatura do cliente
+                </Button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -532,7 +808,24 @@ export function ConfirmarEntregaModal({
                     <p className="text-sm text-muted-foreground">
                       Ative a câmera para fotografar o comprovante da entrega.
                     </p>
-                    <Button
+                                  <input
+                id="foto-computador-entrega"
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={carregando}
+                onChange={(event) => {
+                  const arquivoSelecionado = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (arquivoSelecionado) void selecionarFoto(arquivoSelecionado);
+                }}
+              />
+              <label
+                htmlFor="foto-computador-entrega"
+                className="mb-3 inline-flex cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium hover:bg-muted"
+              >
+                Selecionar foto do computador
+              </label><Button
                       type="button"
                       className="mt-4 w-full"
                       onClick={() => void ativarCamera()}
@@ -568,21 +861,6 @@ export function ConfirmarEntregaModal({
             </p>
           )}
 
-          <Button type="button" className="sticky bottom-0 z-10 w-full bg-background py-2 sm:static sm:p-0" disabled={!foto || enviando || carregando}
-            onClick={() => void confirmarEntrega()}
-          >
-            {enviando ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Enviando comprovante...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="h-4 w-4" />
-                Confirmar conclusão
-              </>
-            )}
-          </Button>
         </div>
       </section>
       )}

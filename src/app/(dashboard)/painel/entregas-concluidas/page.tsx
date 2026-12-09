@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Camera,
@@ -29,6 +30,7 @@ type Entrega = {
   carregamentoId: string;
   entregue: boolean;
   entregaFotoPath: string | null;
+  entregaAssinaturaPath: string | null;
   entregaFotoNome: string | null;
   entregaFotoCriadaEm: string | null;
   entregueEm: string | null;
@@ -216,6 +218,7 @@ export default function EntregasConcluidasPage() {
                 ...item,
                 entregue: false,
                 entregaFotoPath: null,
+                entregaAssinaturaPath: null,
                 entregaFotoNome: null,
                 entregaFotoCriadaEm: null,
                 entregueEm: null,
@@ -421,7 +424,7 @@ export default function EntregasConcluidasPage() {
         </CardContent>
       </Card>
 
-      {selecionada && (
+      {selecionada && typeof document !== "undefined" && createPortal((
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-3 sm:p-6"
           onMouseDown={(event) => {
@@ -506,11 +509,11 @@ export default function EntregasConcluidasPage() {
 
                 {selecionada.entregaFotoPath ? (
                   <div>
-                    <div className="max-h-[65vh] overflow-auto rounded-lg border bg-black/5 p-2">
+                    <div className="flex max-h-[58vh] items-center justify-center overflow-hidden rounded-lg border bg-black/5 p-2">
                       <img
                         src={`/api/entregas/${encodeURIComponent(selecionada.id)}/foto`}
                         alt="Fotografia do comprovante de entrega"
-                        className="mx-auto h-auto max-h-[65vh] w-auto max-w-full object-contain"
+                        className="block h-auto max-h-[55vh] w-auto max-w-full object-contain"
                       />
                     </div>
                   </div>
@@ -522,6 +525,22 @@ export default function EntregasConcluidasPage() {
               </div>
 
               <div>
+                <p className="mb-2 text-xs text-muted-foreground">Assinatura do responsável</p>
+                {selecionada.entregaAssinaturaPath ? (
+                  <div className="rounded-lg border bg-white p-3">
+                    <img
+                      src={`/api/entregas/${encodeURIComponent(selecionada.id)}/assinatura`}
+                      alt="Assinatura do responsável pelo recebimento"
+                      className="mx-auto h-auto max-h-48 w-auto max-w-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+                    Nenhuma assinatura registrada.
+                  </div>
+                )}
+              </div>
+              <div>
                 <p className="text-xs text-muted-foreground">Observação</p>
                 <p className="whitespace-pre-wrap text-sm">
                   {selecionada.entregaObservacao || "Nenhuma observação registrada."}
@@ -530,7 +549,7 @@ export default function EntregasConcluidasPage() {
             </div>
           </div>
         </div>
-      )}
+      ), document.body)}
 
       {editando && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-3">

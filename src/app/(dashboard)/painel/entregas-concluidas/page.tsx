@@ -192,7 +192,7 @@ export default function EntregasConcluidasPage() {
 
   async function excluirConfirmacao(entrega: Entrega) {
     const confirmar = window.confirm(
-      `Deseja excluir a confirmação de entrega de ${entrega.clienteNome || "este cliente"}?\n\nA fotografia será excluída e o item voltará para Não concluída. O carregamento e os dados comerciais serão preservados.`
+      `Deseja excluir a confirmação de entrega de ${entrega.clienteNome || "este cliente"}?\n\nA fotografia e a assinatura serão excluídas e o item voltará para Não concluída. O carregamento e os dados comerciais serão preservados.`
     );
 
     if (!confirmar) return;

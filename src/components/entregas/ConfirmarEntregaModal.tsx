@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
+  RotateCw,
   X,
 } from "lucide-react";
 
@@ -57,6 +58,7 @@ export function ConfirmarEntregaModal({
   const assinaturaCanvasRef = useRef<HTMLCanvasElement>(null);
   const assinaturaDesenhandoRef = useRef(false);
   const [assinaturaAtiva, setAssinaturaAtiva] = useState(false);
+  const [assinaturaEmRetrato, setAssinaturaEmRetrato] = useState(false);
   const [assinaturaTemTraco, setAssinaturaTemTraco] = useState(false);
 
   function pararCamera() {
@@ -69,6 +71,35 @@ export function ConfirmarEntregaModal({
     }
   }
 
+  async function abrirAssinatura() {
+    const dispositivoMovel = window.matchMedia("(pointer: coarse)").matches;
+    const emRetrato = window.matchMedia("(orientation: portrait)").matches;
+
+    setErro("");
+    setAssinaturaEmRetrato(dispositivoMovel && emRetrato);
+    setAssinaturaAtiva(true);
+
+    if (!dispositivoMovel) return;
+
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch {
+      // Alguns navegadores não permitem tela cheia nesta situação.
+    }
+
+    try {
+      const orientacao = screen.orientation as ScreenOrientation & {
+        lock?: (modo: "landscape") => Promise<void>;
+      };
+
+      await orientacao.lock?.("landscape");
+    } catch {
+      // O aviso para girar o aparelho será exibido como alternativa.
+    }
+  }
+
   useEffect(() => {
     if (!open) {
       pararCamera();
@@ -77,7 +108,19 @@ export function ConfirmarEntregaModal({
       setObservacao("");
       setErro("");
       setAssinaturaAtiva(false);
+      setAssinaturaEmRetrato(false);
       setAssinaturaTemTraco(false);
+
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+
+      try {
+        const orientacao = screen.orientation as ScreenOrientation & {
+          unlock?: () => void;
+        };
+        orientacao.unlock?.();
+      } catch {}
       setCarregando(false);
       setEnviando(false);
     }
@@ -127,12 +170,31 @@ export function ConfirmarEntregaModal({
   }, [open]);
 
   useEffect(() => {
+    if (!assinaturaAtiva) return;
+
+    const atualizarOrientacao = () => {
+      const dispositivoMovel = window.matchMedia("(pointer: coarse)").matches;
+      const emRetrato = window.matchMedia("(orientation: portrait)").matches;
+      setAssinaturaEmRetrato(dispositivoMovel && emRetrato);
+    };
+
+    window.addEventListener("resize", atualizarOrientacao);
+    window.addEventListener("orientationchange", atualizarOrientacao);
+    atualizarOrientacao();
+
+    return () => {
+      window.removeEventListener("resize", atualizarOrientacao);
+      window.removeEventListener("orientationchange", atualizarOrientacao);
+    };
+  }, [assinaturaAtiva]);
+
+  useEffect(() => {
     if (!preview) return;
     return () => URL.revokeObjectURL(preview);
   }, [preview]);
 
   useEffect(() => {
-    if (!assinaturaAtiva) return;
+    if (!assinaturaAtiva || assinaturaEmRetrato) return;
 
     const canvas = assinaturaCanvasRef.current;
     if (!canvas) return;
@@ -154,7 +216,7 @@ export function ConfirmarEntregaModal({
     contexto.lineCap = "round";
     contexto.lineJoin = "round";
     setAssinaturaTemTraco(false);
-  }, [assinaturaAtiva]);
+  }, [assinaturaAtiva, assinaturaEmRetrato]);
 
   useEffect(() => {
     if (!cameraAtiva) return;
@@ -328,84 +390,6 @@ export function ConfirmarEntregaModal({
 
     return blob;
   }
-  async function selecionarFoto(arquivo: File) {
-    if (!arquivo.type.startsWith("image/")) {
-      setErro("Selecione um arquivo de imagem válido.");
-      return;
-    }
-
-    setCarregando(true);
-    setErro("");
-    const imagemUrl = URL.createObjectURL(arquivo);
-
-    try {
-      const imagem = new Image();
-      await new Promise<void>((resolve, reject) => {
-        imagem.onload = () => resolve();
-        imagem.onerror = () => reject(new Error("Não foi possível abrir a imagem selecionada."));
-        imagem.src = imagemUrl;
-      });
-
-      const canvas = document.createElement("canvas");
-      const context = canvas.getContext("2d");
-
-      if (!context) {
-        throw new Error("Não foi possível processar a imagem.");
-      }
-
-      const proporcaoAlvo = 3 / 4;
-      let sx = 0;
-      let sy = 0;
-      let larguraFonte = imagem.naturalWidth;
-      let alturaFonte = imagem.naturalHeight;
-
-      if (larguraFonte / alturaFonte > proporcaoAlvo) {
-        larguraFonte = alturaFonte * proporcaoAlvo;
-        sx = (imagem.naturalWidth - larguraFonte) / 2;
-      } else {
-        alturaFonte = larguraFonte / proporcaoAlvo;
-        sy = (imagem.naturalHeight - alturaFonte) / 2;
-      }
-
-      const maiorLadoOriginal = Math.max(larguraFonte, alturaFonte);
-      const resolucoes = [2560, 2400, 2200, 2000, 1800, 1600, 1400, 1200];
-      const qualidades = [0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64];
-
-      let fotoFinal: Blob | null = null;
-
-      for (const limiteResolucao of resolucoes) {
-        const proporcao = Math.min(1, limiteResolucao / maiorLadoOriginal);
-        canvas.width = Math.round(larguraFonte * proporcao);
-        canvas.height = Math.round(alturaFonte * proporcao);
-
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(imagem, sx, sy, larguraFonte, alturaFonte, 0, 0, canvas.width, canvas.height);
-
-        for (const qualidade of qualidades) {
-          const blob = await gerarJPEG(canvas, qualidade);
-          if (blob.size <= MAX_BYTES) {
-            fotoFinal = blob;
-            break;
-          }
-        }
-
-        if (fotoFinal) break;
-      }
-
-      if (!fotoFinal || fotoFinal.size > MAX_BYTES) {
-        throw new Error("Não foi possível reduzir a imagem para 2 MB.");
-      }
-
-      setFoto(fotoFinal);
-      setPreview(URL.createObjectURL(fotoFinal));
-      pararCamera();
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Erro ao selecionar a imagem.");
-    } finally {
-      URL.revokeObjectURL(imagemUrl);
-      setCarregando(false);
-    }
-  }
   async function capturarFoto() {
     const video = videoRef.current;
 
@@ -569,10 +553,18 @@ export function ConfirmarEntregaModal({
     >
       {assinaturaAtiva ? (
         <div
-          className="fixed inset-0 z-[10003] flex flex-col bg-white text-gray-900"
+          className="fixed inset-0 z-[10003] flex h-[100dvh] w-screen flex-col overflow-hidden bg-white text-gray-900"
           onClick={(event) => event.stopPropagation()}
         >
-          <header className="flex shrink-0 items-center justify-center border-b px-5 py-4">
+          {assinaturaEmRetrato ? (
+            <div className="flex h-full flex-col items-center justify-center gap-5 p-6 text-center">
+              <RotateCw className="h-14 w-14 text-indigo-600" />
+              <p className="text-xl font-semibold">Gire o celular para a horizontal para assinar.</p>
+              <p className="text-sm text-gray-500">A área de assinatura e os botões aparecerão quando o aparelho estiver na horizontal.</p>
+            </div>
+          ) : (
+            <>
+              <header className="flex shrink-0 items-center justify-center border-b px-5 py-4">
             <span className="text-lg font-semibold">Assinatura do cliente</span>
           </header>
 
@@ -619,6 +611,8 @@ export function ConfirmarEntregaModal({
               ) : "Enviar"}
             </Button>
           </footer>
+            </>
+          )}
         </div>
       ) : cameraAtiva ? (
         <div
@@ -769,10 +763,7 @@ export function ConfirmarEntregaModal({
                   type="button"
                   className="w-full"
                   disabled={enviando}
-                  onClick={() => {
-                    setErro("");
-                    setAssinaturaAtiva(true);
-                  }}
+                  onClick={() => void abrirAssinatura()}
                 >
                   Assinatura do cliente
                 </Button>
@@ -808,24 +799,7 @@ export function ConfirmarEntregaModal({
                     <p className="text-sm text-muted-foreground">
                       Ative a câmera para fotografar o comprovante da entrega.
                     </p>
-                                  <input
-                id="foto-computador-entrega"
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                disabled={carregando}
-                onChange={(event) => {
-                  const arquivoSelecionado = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  if (arquivoSelecionado) void selecionarFoto(arquivoSelecionado);
-                }}
-              />
-              <label
-                htmlFor="foto-computador-entrega"
-                className="mb-3 inline-flex cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-medium hover:bg-muted"
-              >
-                Selecionar foto do computador
-              </label><Button
+                    <Button
                       type="button"
                       className="mt-4 w-full"
                       onClick={() => void ativarCamera()}

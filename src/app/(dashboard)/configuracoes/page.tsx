@@ -125,7 +125,7 @@ export default function ConfiguracoesPage() {
 
       {loading && <div role="status" aria-label="Carregando configurações" aria-busy="true" className="space-y-3"><Skeleton className="h-4 w-48" /><Skeleton className="h-10 w-full max-w-md" /></div>}
       {pageError && <p role="alert" className="text-sm text-destructive">{pageError}</p>}
-      {message && <p role="status" className="text-sm text-green-600">{message}</p>}
+      {false && message && <p role="status" className="text-sm text-green-600">{message}</p>}
 
       <ScreenAssembly className="space-y-6">
       <Card>

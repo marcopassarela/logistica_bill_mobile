@@ -248,7 +248,7 @@ export default function FaltasPage() {
         </div>
       )}
 
-      {notice && (
+      {false && notice && (
         <div role="status" className="rounded-lg border p-3 text-sm">
           {notice}
         </div>

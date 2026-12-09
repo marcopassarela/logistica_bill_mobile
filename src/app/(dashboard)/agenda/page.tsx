@@ -1083,7 +1083,7 @@ const load = useCallback(async () => {
           <button type="button" onClick={() => setError("")}><X className="h-4 w-4" /></button>
         </div>
       )}
-      {success && (
+      {false && success && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400">
           {success}
           <button type="button" onClick={() => setSuccess("")}><X className="h-4 w-4" /></button>

@@ -354,7 +354,7 @@ export default function UsuariosPage() {
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}
-      {message && <p className="text-sm text-emerald-600">{message}</p>}
+      {false && message && <p className="text-sm text-emerald-600">{message}</p>}
 
       {/* Card: Gerar chave de ativação */}
       {isAdmin && (

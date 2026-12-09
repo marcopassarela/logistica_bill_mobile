@@ -308,7 +308,7 @@ export default function DiariasPage() {
       </div>
 
       {error && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{error}</div>}
-      {notice && <div role="status" className="rounded-lg border p-3 text-sm">{notice}</div>}
+      {false && notice && <div role="status" className="rounded-lg border p-3 text-sm">{notice}</div>}
 
       <ScreenAssembly className="grid items-start gap-6 lg:grid-cols-5" itemClassNames={["lg:col-span-2", "lg:col-span-3"]}>
         <Card className="lg:col-span-2">

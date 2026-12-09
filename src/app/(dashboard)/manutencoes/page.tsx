@@ -276,7 +276,7 @@ export default function ManutencoesPage() {
           )}
 
           {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
-          {success && <p role="status" className="mt-4 text-sm text-green-600">{success}</p>}
+          {false && success && <p role="status" className="mt-4 text-sm text-green-600">{success}</p>}
         </CardContent>
       </Card>
 

@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   Loader2,
   RefreshCw,
-  RotateCw,
+
   X,
 } from "lucide-react";
 
@@ -73,33 +73,13 @@ export function ConfirmarEntregaModal({
     }
   }
 
-  async function abrirAssinatura() {
+  function abrirAssinatura() {
     const dispositivoMovel = window.matchMedia("(pointer: coarse)").matches;
     const emRetrato = window.matchMedia("(orientation: portrait)").matches;
 
     setErro("");
     setAssinaturaEmRetrato(dispositivoMovel && emRetrato);
     setAssinaturaAtiva(true);
-
-    if (!dispositivoMovel) return;
-
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen();
-      }
-    } catch {
-      // Alguns navegadores não permitem tela cheia nesta situação.
-    }
-
-    try {
-      const orientacao = screen.orientation as ScreenOrientation & {
-        lock?: (modo: "landscape") => Promise<void>;
-      };
-
-      await orientacao.lock?.("landscape");
-    } catch {
-      // O aviso para girar o aparelho será exibido como alternativa.
-    }
   }
 
   useEffect(() => {
@@ -113,16 +93,7 @@ export function ConfirmarEntregaModal({
       setAssinaturaEmRetrato(false);
       setAssinaturaTemTraco(false);
 
-      if (document.fullscreenElement) {
-        void document.exitFullscreen().catch(() => {});
-      }
 
-      try {
-        const orientacao = screen.orientation as ScreenOrientation & {
-          unlock?: () => void;
-        };
-        orientacao.unlock?.();
-      } catch {}
       setCarregando(false);
       setEnviando(false);
     }
@@ -196,23 +167,24 @@ export function ConfirmarEntregaModal({
   }, [preview]);
 
   useEffect(() => {
-    if (!assinaturaAtiva || assinaturaEmRetrato) return;
+    if (!assinaturaAtiva) return;
 
     const canvas = assinaturaCanvasRef.current;
     if (!canvas) return;
 
-    const rect = canvas.getBoundingClientRect();
+    const largura = canvas.clientWidth;
+    const altura = canvas.clientHeight;
     const proporcao = window.devicePixelRatio || 1;
 
-    canvas.width = Math.round(rect.width * proporcao);
-    canvas.height = Math.round(rect.height * proporcao);
+    canvas.width = Math.round(largura * proporcao);
+    canvas.height = Math.round(altura * proporcao);
 
     const contexto = canvas.getContext("2d");
     if (!contexto) return;
 
     contexto.setTransform(proporcao, 0, 0, proporcao, 0, 0);
     contexto.fillStyle = "#ffffff";
-    contexto.fillRect(0, 0, rect.width, rect.height);
+    contexto.fillRect(0, 0, largura, altura);
     contexto.strokeStyle = "#111827";
     contexto.lineWidth = 3;
     contexto.lineCap = "round";
@@ -250,6 +222,24 @@ export function ConfirmarEntregaModal({
   }, [cameraAtiva]);
   const ultimoPontoAssinaturaRef = useRef<{ x: number; y: number } | null>(null);
 
+  function obterPontoAssinatura(
+    event: React.PointerEvent<HTMLCanvasElement>,
+    canvas: HTMLCanvasElement
+  ) {
+    const rect = canvas.getBoundingClientRect();
+
+    if (assinaturaEmRetrato) {
+      return {
+        x: (event.clientY - rect.top) * (canvas.clientWidth / rect.height),
+        y: (rect.right - event.clientX) * (canvas.clientHeight / rect.width),
+      };
+    }
+
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    };
+  }
   function iniciarAssinaturaDesenho(event: React.PointerEvent<HTMLCanvasElement>) {
     const canvas = assinaturaCanvasRef.current;
     const contexto = canvas?.getContext("2d");
@@ -259,11 +249,10 @@ export function ConfirmarEntregaModal({
     canvas.setPointerCapture(event.pointerId);
     assinaturaDesenhandoRef.current = true;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const ponto = obterPontoAssinatura(event, canvas);
+    const { x, y } = ponto;
 
-    ultimoPontoAssinaturaRef.current = { x, y };
+    ultimoPontoAssinaturaRef.current = ponto;
 
     contexto.beginPath();
     contexto.arc(x, y, 1.4, 0, Math.PI * 2);
@@ -283,11 +272,7 @@ export function ConfirmarEntregaModal({
 
     event.preventDefault();
 
-    const rect = canvas.getBoundingClientRect();
-    const pontoAtual = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    };
+    const pontoAtual = obterPontoAssinatura(event, canvas);
 
     const pontoAnterior = ultimoPontoAssinaturaRef.current;
     if (!pontoAnterior) {
@@ -559,19 +544,20 @@ export function ConfirmarEntregaModal({
       onClick={onClose}
     >
       {assinaturaAtiva ? (
+
         <div
-          className="fixed inset-0 z-[10003] flex h-[100dvh] min-h-0 w-screen flex-col overflow-hidden bg-white text-gray-900 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+          className={`fixed z-[10003] flex min-h-0 flex-col overflow-hidden bg-white text-gray-900 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${assinaturaEmRetrato ? "left-0 top-0 h-[100vw] w-[100dvh]" : "inset-0 h-[100dvh] w-screen"}`}
+          style={assinaturaEmRetrato ? {
+            left: "100vw",
+            top: 0,
+            width: "100dvh",
+            height: "100vw",
+            transform: "rotate(90deg)",
+            transformOrigin: "top left",
+          } : undefined}
           onClick={(event) => event.stopPropagation()}
         >
-          {assinaturaEmRetrato ? (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden p-4 text-center">
-              <RotateCw className="h-14 w-14 text-indigo-600" />
-              <p className="text-xl font-semibold">Gire o celular para a horizontal para assinar.</p>
-              <p className="text-sm text-gray-500">A área de assinatura e os botões aparecerão quando o aparelho estiver na horizontal.</p>
-            </div>
-          ) : (
-            <>
-              <header className="flex shrink-0 items-center justify-center border-b px-4 py-2">
+          <header className="flex shrink-0 items-center justify-center border-b px-4 py-2">
             <span className="text-lg font-semibold">Assinatura do cliente</span>
           </header>
 
@@ -597,13 +583,14 @@ export function ConfirmarEntregaModal({
               {erro}
             </p>
           )}
+
           <footer className="flex shrink-0 gap-2 border-t p-2">
             <Button
               type="button"
               variant="outline"
               disabled={enviando}
               onClick={limparAssinatura}
-              className="h-11 min-h-0 flex-1 px-2 text-sm"
+              className="h-11 min-h-0 flex-1 border-gray-300 bg-white px-2 text-sm text-gray-900 hover:bg-gray-100 dark:border-gray-300 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-100"
             >
               Limpar assinatura
             </Button>
@@ -618,8 +605,6 @@ export function ConfirmarEntregaModal({
               ) : "Enviar"}
             </Button>
           </footer>
-            </>
-          )}
         </div>
       ) : cameraAtiva ? (
         <div

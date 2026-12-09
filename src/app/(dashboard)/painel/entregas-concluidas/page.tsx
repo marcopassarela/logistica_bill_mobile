@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AdminPasswordModal } from "@/components/AdminPasswordModal";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -84,6 +85,7 @@ export default function EntregasConcluidasPage() {
   const [observacao, setObservacao] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [excluindo, setExcluindo] = useState<string | null>(null);
+  const [entregaParaExcluir, setEntregaParaExcluir] = useState<Entrega | null>(null);
 
 
   const carregarEntregas = useCallback(async () => {
@@ -190,19 +192,24 @@ export default function EntregasConcluidasPage() {
     }
   }
 
-  async function excluirConfirmacao(entrega: Entrega) {
-    const confirmar = window.confirm(
-      `Deseja excluir a confirmação de entrega de ${entrega.clienteNome || "este cliente"}?\n\nA fotografia e a assinatura serão excluídas e o item voltará para Não concluída. O carregamento e os dados comerciais serão preservados.`
-    );
+  function excluirConfirmacao(entrega: Entrega) {
+    setEntregaParaExcluir(entrega);
+  }
 
-    if (!confirmar) return;
+  async function confirmarExclusaoEntrega(password: string): Promise<boolean> {
+    const entrega = entregaParaExcluir;
+    if (!entrega) return false;
 
     setExcluindo(entrega.id);
 
     try {
       const resposta = await fetch(
         `/api/entregas/${encodeURIComponent(entrega.id)}`,
-        { method: "DELETE" }
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ adminPassword: password }),
+        }
       );
 
       const dados = await resposta.json().catch(() => ({}));
@@ -232,13 +239,13 @@ export default function EntregasConcluidasPage() {
       setSelecionada((atual) =>
         atual?.id === entrega.id ? null : atual
       );
-    } catch (error) {
-      alert(error instanceof Error ? error.message : "Erro ao excluir.");
+
+      setEntregaParaExcluir(null);
+      return true;
     } finally {
       setExcluindo(null);
     }
   }
-
   const totalConcluidas = entregas.filter((item) => item.entregue).length;
   const totalPendentes = entregas.length - totalConcluidas;
 
@@ -605,6 +612,16 @@ export default function EntregasConcluidasPage() {
           </div>
         </div>
       )}
+
+      <AdminPasswordModal
+        open={Boolean(entregaParaExcluir)}
+        onOpenChange={(open) => {
+          if (!open) setEntregaParaExcluir(null);
+        }}
+        onConfirm={confirmarExclusaoEntrega}
+        title="Excluir confirmação de entrega"
+        description="Digite a senha do administrador para excluir a fotografia e a assinatura e retornar o item para Não concluída. Os dados comerciais e o carregamento serão preservados."
+      />
     </div>
   );
 }

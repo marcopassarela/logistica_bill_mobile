@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import {
   Camera,
@@ -55,6 +56,7 @@ export function ConfirmarEntregaModal({
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const envioEmAndamentoRef = useRef(false);
   const assinaturaCanvasRef = useRef<HTMLCanvasElement>(null);
   const assinaturaDesenhandoRef = useRef(false);
   const [assinaturaAtiva, setAssinaturaAtiva] = useState(false);
@@ -483,13 +485,17 @@ export function ConfirmarEntregaModal({
     }
   }
   async function confirmarEntrega() {
+    if (envioEmAndamentoRef.current) return;
+    envioEmAndamentoRef.current = true;
     if (!item || !foto) {
+      envioEmAndamentoRef.current = false;
       setErro("A fotografia é obrigatória para concluir a entrega.");
       return;
     }
 
     const canvas = assinaturaCanvasRef.current;
     if (!canvas || !assinaturaTemTraco) {
+      envioEmAndamentoRef.current = false;
       setErro("A assinatura do cliente é obrigatória.");
       return;
     }
@@ -539,6 +545,7 @@ export function ConfirmarEntregaModal({
           : "Erro ao enviar o comprovante."
       );
     } finally {
+      envioEmAndamentoRef.current = false;
       setEnviando(false);
     }
   }
@@ -546,29 +553,29 @@ export function ConfirmarEntregaModal({
   if (!open || !item || !carregamento) return null;
 
 
-  return (
+  return createPortal((
     <div
-      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[10001] flex min-h-dvh items-center justify-center overflow-y-auto bg-black/70 p-4 sm:p-6"
       onClick={onClose}
     >
       {assinaturaAtiva ? (
         <div
-          className="fixed inset-0 z-[10003] flex h-[100dvh] w-screen flex-col overflow-hidden bg-white text-gray-900"
+          className="fixed inset-0 z-[10003] flex h-[100dvh] min-h-0 w-screen flex-col overflow-hidden bg-white text-gray-900 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
           onClick={(event) => event.stopPropagation()}
         >
           {assinaturaEmRetrato ? (
-            <div className="flex h-full flex-col items-center justify-center gap-5 p-6 text-center">
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden p-4 text-center">
               <RotateCw className="h-14 w-14 text-indigo-600" />
               <p className="text-xl font-semibold">Gire o celular para a horizontal para assinar.</p>
               <p className="text-sm text-gray-500">A área de assinatura e os botões aparecerão quando o aparelho estiver na horizontal.</p>
             </div>
           ) : (
             <>
-              <header className="flex shrink-0 items-center justify-center border-b px-5 py-4">
+              <header className="flex shrink-0 items-center justify-center border-b px-4 py-2">
             <span className="text-lg font-semibold">Assinatura do cliente</span>
           </header>
 
-          <div className="flex min-h-0 flex-1 flex-col p-3">
+          <div className="flex min-h-0 flex-1 flex-col p-2">
             <p className="mb-2 text-center text-sm text-gray-500">
               Assine no espaço abaixo usando o dedo
             </p>
@@ -590,13 +597,13 @@ export function ConfirmarEntregaModal({
               {erro}
             </p>
           )}
-          <footer className="flex shrink-0 gap-3 border-t p-3">
+          <footer className="flex shrink-0 gap-2 border-t p-2">
             <Button
               type="button"
               variant="outline"
               disabled={enviando}
               onClick={limparAssinatura}
-              className="h-12 flex-1"
+              className="h-11 min-h-0 flex-1 px-2 text-sm"
             >
               Limpar assinatura
             </Button>
@@ -604,7 +611,7 @@ export function ConfirmarEntregaModal({
               type="button"
               disabled={!assinaturaTemTraco || enviando}
               onClick={() => void confirmarEntrega()}
-              className="h-12 flex-1"
+              className="h-11 min-h-0 flex-1 px-2 text-sm"
             >
               {enviando ? (
                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Enviando...</>
@@ -839,5 +846,5 @@ export function ConfirmarEntregaModal({
       </section>
       )}
     </div>
-  );
+  ), document.body);
 }

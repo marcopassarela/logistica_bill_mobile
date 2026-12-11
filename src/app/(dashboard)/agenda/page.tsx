@@ -2356,7 +2356,7 @@ const load = useCallback(async () => {
   <option
     key={week.id + "-week"}
     value={"__week_" + week.id}
-    disabled
+    disabled style={{ fontWeight: 700 }}
   >
     {`Dia ${formatDate(week.startDate)} à ${formatDate(addDays(week.startDate, 4))}`}
   </option>,

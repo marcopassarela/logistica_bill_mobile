@@ -2352,8 +2352,15 @@ const load = useCallback(async () => {
                 className={fieldClass}
               >
                 <option value="">Selecione uma rota</option>
-                {transferWeeks.flatMap((week) =>
-  week.routes
+                {transferWeeks.flatMap((week) => [
+  <option
+    key={week.id + "-week"}
+    value={"__week_" + week.id}
+    disabled
+  >
+    {`Dia ${formatDate(week.startDate)} à ${formatDate(addDays(week.startDate, 4))}`}
+  </option>,
+  ...week.routes
     .filter((route) => route.id !== transferSourceRouteId)
     .filter((route) => !route.closed)
     .filter((route) => {
@@ -2389,8 +2396,8 @@ const load = useCallback(async () => {
           </option>
         ))}
       </optgroup>
-    ))
-)}
+    )),
+])}
               </select>
             </div>
             <div className="flex justify-end gap-2">

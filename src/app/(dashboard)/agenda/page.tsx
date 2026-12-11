@@ -2368,11 +2368,36 @@ const load = useCallback(async () => {
                         return route.totalSlots === 0 ||
                           route.totalSlots - occupied > 0;
                       })
-                      .map((route) => (
-                        <option key={route.id} value={route.id}>
-                          {formatDate(route.date)} — {route.regionCode} — {route.vehicle?.placa || "Sem caminhão"}
-                        </option>
-                      ))}
+                      .reduce((days, route) => {
+                        const existingDay = days.find(
+                          (day) => day.date === route.date
+                        );
+
+                        if (existingDay) {
+                          existingDay.routes.push(route);
+                        } else {
+                          days.push({ date: route.date, routes: [route] });
+                        }
+
+                        return days;
+                      }, [] as Array<{ date: string; routes: typeof week.routes }>)
+                      .sort((a, b) => a.date.localeCompare(b.date))
+                      .flatMap((day) => [
+                        <option
+                          key={week.id + "-day-" + day.date}
+                          value={"__day_" + week.id + "_" + day.date}
+                          disabled
+                        >
+                          {new Date(day.date + "T12:00:00")
+                            .toLocaleDateString("pt-BR", { weekday: "long" })
+                            .replace(/^./, (letter) => letter.toLocaleUpperCase("pt-BR"))}
+                        </option>,
+                        ...day.routes.map((route) => (
+                          <option key={route.id} value={route.id}>
+                            {formatDate(route.date)} - {route.regionCode} - {route.vehicle?.placa || "Sem caminh\u00e3o"}
+                          </option>
+                        )),
+                      ])}
                   </optgroup>
                 ))}
               </select>

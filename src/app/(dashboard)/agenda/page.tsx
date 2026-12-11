@@ -2348,7 +2348,7 @@ const load = useCallback(async () => {
               <select
                 required
                 value={transferRouteId}
-                onChange={(event) => setTransferRouteId(event.target.value)}
+                onChange={(event) => { const value = event.target.value; if (!value.startsWith("__week_")) setTransferRouteId(value); }}
                 className={fieldClass}
               >
                 <option value="">Selecione uma rota</option>
@@ -2356,8 +2356,7 @@ const load = useCallback(async () => {
   <option
     key={week.id + "-week"}
     value={"__week_" + week.id}
-    disabled style={{ fontWeight: 700 }}
-  >
+   style={{ fontWeight: 700, color: "#111827" }}>
     {`Dia ${formatDate(week.startDate)} à ${formatDate(addDays(week.startDate, 4))}`}
   </option>,
   ...week.routes

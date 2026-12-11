@@ -2352,54 +2352,45 @@ const load = useCallback(async () => {
                 className={fieldClass}
               >
                 <option value="">Selecione uma rota</option>
-                {transferWeeks.map((week) => (
-                  <optgroup
-                    key={week.id}
-                    label={week.label || `Semana de ${formatDate(week.startDate)}`}
-                  >
-                    {week.routes
-                      .filter((route) => route.id !== transferSourceRouteId)
-                      .filter((route) => !route.closed)
-                      .filter((route) => {
-                        const occupied = route.entries.reduce(
-                          (sum, entry) => sum + entry.slotsConsumed,
-                          0
-                        );
-                        return route.totalSlots === 0 ||
-                          route.totalSlots - occupied > 0;
-                      })
-                      .reduce((days, route) => {
-                        const existingDay = days.find(
-                          (day) => day.date === route.date
-                        );
+                {transferWeeks.flatMap((week) =>
+  week.routes
+    .filter((route) => route.id !== transferSourceRouteId)
+    .filter((route) => !route.closed)
+    .filter((route) => {
+      const occupied = route.entries.reduce(
+        (sum, entry) => sum + entry.slotsConsumed,
+        0
+      );
+      return route.totalSlots === 0 ||
+        route.totalSlots - occupied > 0;
+    })
+    .reduce((days, route) => {
+      const existingDay = days.find((day) => day.date === route.date);
 
-                        if (existingDay) {
-                          existingDay.routes.push(route);
-                        } else {
-                          days.push({ date: route.date, routes: [route] });
-                        }
+      if (existingDay) {
+        existingDay.routes.push(route);
+      } else {
+        days.push({ date: route.date, routes: [route] });
+      }
 
-                        return days;
-                      }, [] as Array<{ date: string; routes: typeof week.routes }>)
-                      .sort((a, b) => a.date.localeCompare(b.date))
-                      .flatMap((day) => [
-                        <option
-                          key={week.id + "-day-" + day.date}
-                          value={"__day_" + week.id + "_" + day.date}
-                          disabled
-                        >
-                          {new Date(day.date + "T12:00:00")
-                            .toLocaleDateString("pt-BR", { weekday: "long" })
-                            .replace(/^./, (letter) => letter.toLocaleUpperCase("pt-BR"))}
-                        </option>,
-                        ...day.routes.map((route) => (
-                          <option key={route.id} value={route.id}>
-                            {formatDate(route.date)} - {route.regionCode} - {route.vehicle?.placa || "Sem caminh\u00e3o"}
-                          </option>
-                        )),
-                      ])}
-                  </optgroup>
-                ))}
+      return days;
+    }, [] as Array<{ date: string; routes: typeof week.routes }>)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((day) => (
+      <optgroup
+        key={week.id + "-day-" + day.date}
+        label={new Date(day.date + "T12:00:00")
+          .toLocaleDateString("pt-BR", { weekday: "long" })
+          .replace(/^./, (letter) => letter.toLocaleUpperCase("pt-BR"))}
+      >
+        {day.routes.map((route) => (
+          <option key={route.id} value={route.id}>
+            {formatDate(route.date)} - {route.regionCode} - {route.vehicle?.placa || "Sem caminhão"}
+          </option>
+        ))}
+      </optgroup>
+    ))
+)}
               </select>
             </div>
             <div className="flex justify-end gap-2">

@@ -225,6 +225,7 @@ export default function LoginPage() {
         // Usuários comuns serão recusados pelo backend se não estiverem autorizados.
       }
 
+
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -235,6 +236,7 @@ export default function LoginPage() {
       const data = await response.json();
 
       if (!response.ok) {
+
         setError(data.error || "Credenciais inválidas");
         return;
       }
@@ -266,6 +268,8 @@ export default function LoginPage() {
   }
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+
+
     await performLogin();
   }
   return (
@@ -353,6 +357,7 @@ export default function LoginPage() {
                   </p>
                 )}
               </div>
+
               {error && (
                 <p className="text-sm text-destructive text-center"
                 >
@@ -385,7 +390,15 @@ export default function LoginPage() {
             </form>
           </CardContent>
         </Card>
-        <p className="mt-6 text-center text-xs text-white/50">
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/70">
+          <a href="/termos-de-servico" className="underline underline-offset-4 hover:text-white">
+            Termos de Serviço
+          </a>
+          <a href="/politica-de-privacidade" className="underline underline-offset-4 hover:text-white">
+            Política de Privacidade
+          </a>
+        </div>
+        <p className="mt-3 text-center text-xs text-white/50">
           © {new Date().getFullYear()} Logísticas Bill — Todos os direitos reservados
         </p>
       </div>

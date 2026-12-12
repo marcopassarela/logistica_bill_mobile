@@ -12,6 +12,10 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
+  if (user.privacySetupComplete === false) {
+    redirect("/regularizacao");
+  }
+
   return (
     <DashboardShell userName={user.name} userRole={user.role} userPermissions={user.permissions as import("@/lib/permissions").PermissionMap | null} funcionarioId={user.funcionarioId}>
       {children}

@@ -36,6 +36,7 @@ type Entry = {
   clientName: string;
   serviceDescription: string;
   phone: string | null;
+  phoneSecondary: string | null;
   locationLink: string | null;
   noComanda: boolean;
   comanda: string | null;
@@ -51,6 +52,7 @@ type ClientForm = {
   clientName: string;
   serviceDescription: string;
   phone: string;
+  phoneSecondary: string;
   locationLink: string;
   noComanda: boolean;
   comanda: string;
@@ -64,6 +66,7 @@ const emptyClientForm: ClientForm = {
   clientName: "",
   serviceDescription: "",
   phone: "",
+  phoneSecondary: "",
   locationLink: "",
   noComanda: false,
   comanda: "",
@@ -747,6 +750,7 @@ const load = useCallback(async () => {
       clientName: entry.clientName,
       serviceDescription: entry.serviceDescription,
       phone: entry.phone ?? "",
+      phoneSecondary: entry.phoneSecondary ?? "",
       locationLink: entry.locationLink ?? "",
       noComanda: entry.noComanda,
       comanda: entry.comanda ?? "",
@@ -775,6 +779,7 @@ const load = useCallback(async () => {
             ...clientForm,
             routeId: clientRouteId,
             phone: clientForm.phone.trim() || null,
+            phoneSecondary: clientForm.phoneSecondary.trim() || null,
             locationLink: clientForm.locationLink.trim() || null,
             comanda: clientForm.comanda.trim() || null,
             cooperativaNome: clientForm.cooperativaNome.trim() || null,
@@ -1421,15 +1426,29 @@ const load = useCallback(async () => {
                                           </td>
 
                                           <td className="w-[156px] min-w-[156px] max-w-[156px] px-3 py-3 border-r border-border break-words [overflow-wrap:anywhere] break-words [overflow-wrap:anywhere]">
-                                            {entry.phone ? (
-                                              <a
-                                                href={whatsappUrl(entry.phone)}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="font-semibold text-[#01B537] hover:text-[#01B537] hover:underline"
-                                              >
-                                                {entry.phone}
-                                              </a>
+                                            {entry.phone || entry.phoneSecondary ? (
+                                              <div className="flex flex-col gap-1">
+                                                {entry.phone && (
+                                                  <a
+                                                    href={whatsappUrl(entry.phone)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="font-semibold text-[#01B537] hover:underline"
+                                                  >
+                                                    {entry.phone}
+                                                  </a>
+                                                )}
+                                                {entry.phoneSecondary && (
+                                                  <a
+                                                    href={whatsappUrl(entry.phoneSecondary)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="font-semibold text-[#01B537] hover:underline"
+                                                  >
+                                                    {entry.phoneSecondary} (alternativo)
+                                                  </a>
+                                                )}
+                                              </div>
                                             ) : (
                                               <span className="text-foreground/60">—</span>
                                             )}
@@ -2069,6 +2088,17 @@ const load = useCallback(async () => {
                   maxLength={40}
                   value={clientForm.phone}
                   onChange={(event) => setClientForm({ ...clientForm, phone: event.target.value })}
+                  className={fieldClass}
+                  placeholder="(48) 99999-9999"
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Telefone / WhatsApp alternativo (opcional)</label>
+                <input
+                  maxLength={40}
+                  value={clientForm.phoneSecondary}
+                  onChange={(event) => setClientForm({ ...clientForm, phoneSecondary: event.target.value })}
                   className={fieldClass}
                   placeholder="(48) 99999-9999"
                 />

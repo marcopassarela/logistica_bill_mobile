@@ -562,13 +562,13 @@ export default function CentralDePrivacidadePage() {
                       : [];
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1440px] px-4 pt-2 sm:px-6 sm:pt-3 lg:px-8 lg:pt-3">
+    <main className="relative mx-auto min-h-screen w-full max-w-[1440px] px-4 pt-2 sm:px-6 sm:pt-3 lg:px-8 lg:pt-3">
 
       <Link
         href="/dashboard"
         aria-label="Fechar Central de Privacidade e voltar ao sistema"
         title="Voltar ao sistema"
-        className="fixed right-7 top-8 z-[100] inline-flex h-10 w-10 lg:right-4 lg:top-4 items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-md transition-colors hover:bg-accent"
+        className="absolute right-7 top-8 z-[100] inline-flex h-10 w-10 lg:right-4 lg:top-4 items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-md transition-colors hover:bg-accent"
       >
         <X className="h-5 w-5" />
       </Link>

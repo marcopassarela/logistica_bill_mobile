@@ -1433,7 +1433,7 @@ const load = useCallback(async () => {
                                                     href={whatsappUrl(entry.phone)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="font-semibold text-[#01B537] hover:underline"
+                                                    className="inline-block w-fit self-start font-semibold text-[#01B537] hover:underline"
                                                   >
                                                     {entry.phone}
                                                   </a>
@@ -1443,9 +1443,9 @@ const load = useCallback(async () => {
                                                     href={whatsappUrl(entry.phoneSecondary)}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
-                                                    className="font-semibold text-[#01B537] hover:underline"
+                                                    className="inline-block w-fit self-start font-semibold text-[#01B537] hover:underline"
                                                   >
-                                                    {entry.phoneSecondary} (alternativo)
+                                                    {entry.phoneSecondary}
                                                   </a>
                                                 )}
                                               </div>

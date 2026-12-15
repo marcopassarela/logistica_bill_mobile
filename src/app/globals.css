@@ -1,6 +1,10 @@
-@tailwind base;
+﻿@tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+html {
+  scrollbar-gutter: stable;
+}
 
 @layer base {
   :root {
@@ -516,4 +520,32 @@ input.login-input-field:focus-visible {
   [role="button"]:not([class*="hover:bg-"]):not([class*="bg-"])
 ):hover {
   background-color: #2D2E2E;
+}
+
+/* Rolagem da navegação da Central de Privacidade */
+.privacy-menu-scroll > * {
+  flex-shrink: 0;
+}
+
+.privacy-menu-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) hsl(var(--background));
+}
+
+.privacy-menu-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.privacy-menu-scroll::-webkit-scrollbar-track {
+  background: hsl(var(--background));
+  border-radius: 8px;
+}
+
+.privacy-menu-scroll::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 8px;
+}
+
+.privacy-menu-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground));
 }

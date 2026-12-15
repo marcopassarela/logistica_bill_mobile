@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -22,6 +22,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  LockKeyhole,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ const menuItems = [
   { href: "/relatorios", label: "Relatórios", icon: FileBarChart },
   { href: "/usuarios", label: "Usuários", icon: ContactRound },
   { href: "/painel", label: "Painel", icon: ShieldCheck },
+  { href: "/central-de-privacidade", label: "Privacidade", icon: LockKeyhole },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];
 
@@ -134,7 +136,7 @@ export function Sidebar({
           )}
           aria-label="Menu principal"
         >
-          {menuItems.filter((item) => canAccess(userRole, userPermissions, permissionId(item.href.slice(1) as PermissionKey))).map((item) => {
+          {menuItems.filter((item) => item.href === "/central-de-privacidade" || canAccess(userRole, userPermissions, permissionId(item.href.slice(1) as PermissionKey))).map((item) => {
             const isActive =
               pathname === item.href ||
               pathname.startsWith(item.href + "/");

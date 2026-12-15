@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { useCallback, useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { User, Lock, Palette, Shield } from "lucide-react";
+import { User, Lock, Palette } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -213,23 +213,7 @@ export default function ConfiguracoesPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base"><Shield className="h-4 w-4" /> Privacidade e LGPD</CardTitle>
-          <CardDescription>Informações sobre o tratamento de dados pessoais no sistema.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <a
-            href="/lgpd"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-md border border-blue-600/30 bg-blue-600/10 px-3 py-2 text-sm font-semibold text-blue-700 transition-colors hover:bg-blue-600/15 dark:text-blue-300"
-          >
-            <Shield className="h-4 w-4 shrink-0" />
-            Abrir política LGPD
-          </a>
-        </CardContent>
-      </Card>
+
       </ScreenAssembly>
 
       <AdminPasswordModal open={adminModalOpen} onOpenChange={setAdminModalOpen}

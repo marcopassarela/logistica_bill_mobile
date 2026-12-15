@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -94,35 +94,46 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-
       <RealtimeSync />
 
-      <Sidebar
-        userName={userName}
-        userRole={userRole}
-        userPermissions={userPermissions}
-        onLogout={handleLogout}
-        collapsed={collapsed}
-        onToggleCollapsed={toggleCollapsed}
-      />
+      {pathname !== "/central-de-privacidade" && (
+        <Sidebar
+          userName={userName}
+          userRole={userRole}
+          userPermissions={userPermissions}
+          onLogout={handleLogout}
+          collapsed={collapsed}
+          onToggleCollapsed={toggleCollapsed}
+        />
+      )}
 
       <div
-        className={`min-h-screen transition-[padding-left] duration-200 ease-in-out ${
-          collapsed ? "lg:pl-[4.5rem]" : "lg:pl-64"
-        }`}
+        className={
+          pathname === "/central-de-privacidade"
+            ? "min-h-screen"
+            : `min-h-screen transition-[padding-left] duration-200 ease-in-out ${
+                collapsed ? "lg:pl-[4.5rem]" : "lg:pl-64"
+              }`
+        }
       >
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
-          <NotificationBell />
-          <PushNotificationSetup />
-          <ThemeToggle />
-        </header>
-        <main className="p-4 lg:p-6">
-          <UserAccessProvider role={userRole} funcionarioId={funcionarioId} permissions={userPermissions}>
+        {pathname !== "/central-de-privacidade" && (
+          <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
+            <NotificationBell />
+            <PushNotificationSetup />
+            <ThemeToggle />
+          </header>
+        )}
+
+        <main className={pathname === "/central-de-privacidade" ? "p-0" : "p-4 lg:p-6"}>
+          <UserAccessProvider
+            role={userRole}
+            funcionarioId={funcionarioId}
+            permissions={userPermissions}
+          >
             <PageTransition>{children}</PageTransition>
           </UserAccessProvider>
         </main>
       </div>
     </div>
-
   );
 }

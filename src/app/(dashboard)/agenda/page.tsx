@@ -1977,7 +1977,7 @@ const load = useCallback(async () => {
                 />
               </div>
               <div>
-                <label className={labelClass}>Região / cooperativa *</label>
+                <label className={labelClass}>Região*</label>
                 <input required value={regionCode} onChange={(event) => setRegionCode(event.target.value)} placeholder="Ex.: CERPALO" className={fieldClass} />
               </div>
               <div>

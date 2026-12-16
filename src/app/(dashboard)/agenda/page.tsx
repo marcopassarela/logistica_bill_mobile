@@ -2083,7 +2083,7 @@ const load = useCallback(async () => {
               </div>
 
               <div>
-                <label className={labelClass}>Telefone / WhatsApp</label>
+                <label className={labelClass}>Telefone 1</label>
                 <input
                   maxLength={40}
                   value={clientForm.phone}
@@ -2094,7 +2094,7 @@ const load = useCallback(async () => {
               </div>
 
               <div>
-                <label className={labelClass}>Telefone / WhatsApp alternativo (opcional)</label>
+                <label className={labelClass}>Telefone 2</label>
                 <input
                   maxLength={40}
                   value={clientForm.phoneSecondary}
@@ -2105,7 +2105,7 @@ const load = useCallback(async () => {
               </div>
 
               <div className="sm:col-span-2">
-                <label className={labelClass}>Localização / endereço / link do Maps</label>
+                <label className={labelClass}>Localização</label>
                 <input
                   maxLength={2000}
                   value={clientForm.locationLink}

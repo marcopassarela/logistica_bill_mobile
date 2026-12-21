@@ -51,7 +51,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         currentLat: true,
         currentLng: true,
         locationUpdatedAt: true,
-        currentSpeedKmh: true,
       },
     });
     await publishDataChanged("rotas");

@@ -233,6 +233,26 @@ function TruckMarker({
   );
 }
 
+function MapSizeHandler() {
+  const map = useMap();
+
+  useEffect(() => {
+    const fix = () => map.invalidateSize({ animate: false });
+    fix();
+
+    const frame = requestAnimationFrame(fix);
+    const timers = [100, 400, 1000].map((delay) =>
+      window.setTimeout(fix, delay)
+    );
+
+    return () => {
+      cancelAnimationFrame(frame);
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [map]);
+
+  return null;
+}
 function MapClickHandler({ enabled, onMapClick }: { enabled: boolean; onMapClick?: (lat: number, lng: number) => void }) {
   useMapEvents({
     click(event) {
@@ -329,16 +349,8 @@ export default function MapView({
         scrollWheelZoom
         zoomControl
         style={{ height: height || "100%", width: "100%", background: "#e2e8f0" }}
-        whenCreated={(map) => {
-          // Garante que o Leaflet preenche o container (tela cheia)
-          const fix = () => map.invalidateSize({ animate: false });
-          fix();
-          requestAnimationFrame(fix);
-          setTimeout(fix, 100);
-          setTimeout(fix, 400);
-          setTimeout(fix, 1000);
-        }}
       >
+        <MapSizeHandler />
         <MapClickHandler enabled={editable} onMapClick={onMapClick} />
         <TileLayer
           maxZoom={19}

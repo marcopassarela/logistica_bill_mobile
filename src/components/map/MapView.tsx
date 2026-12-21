@@ -328,7 +328,16 @@ export default function MapView({
         zoom={navigationMode ? followZoom : 5}
         scrollWheelZoom
         zoomControl
-        style={{ height, width: "100%", background: "#e2e8f0" }}
+        style={{ height: height || "100%", width: "100%", background: "#e2e8f0" }}
+        whenCreated={(map) => {
+          // Garante que o Leaflet preenche o container (tela cheia)
+          const fix = () => map.invalidateSize({ animate: false });
+          fix();
+          requestAnimationFrame(fix);
+          setTimeout(fix, 100);
+          setTimeout(fix, 400);
+          setTimeout(fix, 1000);
+        }}
       >
         <MapClickHandler enabled={editable} onMapClick={onMapClick} />
         <TileLayer

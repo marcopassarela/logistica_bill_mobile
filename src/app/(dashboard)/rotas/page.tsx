@@ -138,6 +138,8 @@ export default function RotasPage() {
   const [selectedVehicleKey, setSelectedVehicleKey] = useState<string | null>(null);
   const [focusToken, setFocusToken] = useState(0);
   const [portalReady, setPortalReady] = useState(false);
+  const [viewportH, setViewportH] = useState(0);
+  const [viewportW, setViewportW] = useState(0);
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
   const lastSentPos = useRef<{ lat: number; lng: number } | null>(null);
@@ -153,6 +155,21 @@ export default function RotasPage() {
 
   useEffect(() => {
     setPortalReady(true);
+    const measure = () => {
+      const h = window.visualViewport?.height ?? window.innerHeight;
+      const w = window.visualViewport?.width ?? window.innerWidth;
+      setViewportH(h);
+      setViewportW(w);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.addEventListener("orientationchange", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      window.removeEventListener("orientationchange", measure);
+    };
   }, []);
 
   // Trava scroll do body no modo navegação (estilo Waze / Google Maps)
@@ -516,30 +533,39 @@ export default function RotasPage() {
 
   async function actionPoint(action: "iniciar" | "cancelar" | "concluir") {
     if (!selected || !selectedPoint) return;
-    let etaMin: number | null = null;
-    const targetPoint = points.find((point) => point.key === selectedPoint.id);
-    if (action === "iniciar" && origin && targetPoint) {
-      const result = await fetchDrivingRoute([origin, { lat: targetPoint.lat, lng: targetPoint.lng }]);
-      etaMin = result ? Math.round(result.durationMin) : null;
-    }
+
+    // Abre a tela cheia IMEDIATAMENTE (antes de qualquer await) — senão o mapa nunca aparece
     if (action === "iniciar") {
       setNavigationMode(true);
       setSelectedVehicleKey(selected.id);
       setFocusToken((n) => n + 1);
-      if (isDriver) {
-        lastSent.current = 0;
-        lastSentPos.current = null;
-        navigator.geolocation?.getCurrentPosition(
+      lastSent.current = 0;
+      lastSentPos.current = null;
+      if (typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
           (position) => void updateLocation(position),
           () => {},
           { enableHighAccuracy: true, timeout: 15000 }
         );
       }
     }
-    // Concluir/cancelar NÃO desliga o GPS nem esconde o caminhão
+
     if (action === "concluir" || action === "cancelar") {
-      if (isDriver) setNavigationMode(false);
+      // fecha só a UI de navegação; GPS continua
+      setNavigationMode(false);
     }
+
+    let etaMin: number | null = null;
+    try {
+      const targetPoint = points.find((point) => point.key === selectedPoint.id);
+      if (action === "iniciar" && origin && targetPoint) {
+        const result = await fetchDrivingRoute([origin, { lat: targetPoint.lat, lng: targetPoint.lng }]);
+        etaMin = result ? Math.round(result.durationMin) : null;
+      }
+    } catch {
+      etaMin = null;
+    }
+
     // Sem avisos de "Trajeto iniciado / ETA / Parada cancelada"
     await patchPoint(selectedPoint.id, { action, etaMin });
   }
@@ -603,17 +629,15 @@ export default function RotasPage() {
               position: "fixed",
               top: 0,
               left: 0,
-              right: 0,
-              bottom: 0,
-              width: "100vw",
-              height: "100dvh",
-              maxHeight: "100dvh",
+              width: viewportW ? `${viewportW}px` : "100vw",
+              height: viewportH ? `${viewportH}px` : "100dvh",
               zIndex: 2147483000,
               display: "flex",
               flexDirection: "column",
               background: "#0f172a",
               margin: 0,
               padding: 0,
+              overflow: "hidden",
             }}
           >
             {/* HUD topo */}
@@ -691,7 +715,7 @@ export default function RotasPage() {
             {/* MAPA — ocupa 100% da tela */}
             <div style={{ flex: 1, minHeight: 0, width: "100%", height: "100%", position: "relative" }}>
               <div style={{ position: "absolute", inset: 0 }}>
-                <MapView {...mapProps} height="100%" />
+                <MapView key={`nav-${focusToken}`} {...mapProps} height="100%" />
               </div>
             </div>
 
@@ -984,7 +1008,20 @@ export default function RotasPage() {
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       {selectedPoint.status !== "CONCLUIDA" && selectedPoint.status !== "EM_ANDAMENTO" && (
-                        <Button type="button" size="sm" disabled={busy} onClick={() => void actionPoint("iniciar")}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            // feedback visual imediato no clique
+                            setNavigationMode(true);
+                            if (selected) {
+                              setSelectedVehicleKey(selected.id);
+                              setFocusToken((n) => n + 1);
+                            }
+                            void actionPoint("iniciar");
+                          }}
+                        >
                           <Navigation className="mr-1 h-3.5 w-3.5" />
                           Iniciar trajeto
                         </Button>

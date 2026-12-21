@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -19,18 +19,40 @@ function makeTruckIcon() {
 export type MapPoint = { key?: string; lat: number; lng: number; label?: string; ordem?: number; concluido?: boolean; status?: string };
 export type MapVehicle = { key: string; lat: number; lng: number; label: string; subtitle?: string; online?: boolean };
 
-function FitBounds({ points, geometry, vehicles }: { points: MapPoint[]; geometry: [number, number][]; vehicles: MapVehicle[] }) {
+// Reenquadra só quando as paradas mudam, não a cada movimento do caminhão.
+function FitBounds({ points, geometry, vehicles, fitKey }: { points: MapPoint[]; geometry: [number, number][]; vehicles: MapVehicle[]; fitKey?: string }) {
   const map = useMap();
-  const signature = (geometry.length ? geometry : points.map((p) => [p.lat, p.lng] as [number, number])).concat(vehicles.map((v) => [v.lat, v.lng] as [number, number])).map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`).join(";");
+  const focus = fitKey ? vehicles.filter((v) => v.key === fitKey) : vehicles;
+  const base: [number, number][] = points.length ? points.map((p) => [p.lat, p.lng]) : geometry;
+  const signature = [fitKey, focus.length, ...base.map(([lat, lng]) => `${lat.toFixed(5)},${lng.toFixed(5)}`)].join(";");
   useEffect(() => {
-    const coords: [number, number][] = geometry.length ? geometry : points.map((p) => [p.lat, p.lng] as [number, number]);
-    const all = [...coords, ...vehicles.map((v) => [v.lat, v.lng] as [number, number])];
+    const all: [number, number][] = [...base, ...focus.map((v) => [v.lat, v.lng] as [number, number])];
     if (!all.length) return;
-    if (all.length === 1) { map.flyTo(all[0], 14, { animate: true, duration: 0.8 }); return; }
-    map.flyToBounds(L.latLngBounds(all.map((c) => L.latLng(c[0], c[1]))), { padding: [40, 40], animate: true, duration: 0.8 });
+    if (all.length === 1) { map.flyTo(all[0], 17, { duration: 0.8 }); return; }
+    map.flyToBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 17, duration: 0.8 });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, signature]);
   return null;
+}
+
+// Desliza o caminhão da posição anterior até a nova.
+function TruckMarker({ vehicle, onClick }: { vehicle: MapVehicle; onClick?: () => void }) {
+  const marker = useRef<L.Marker>(null);
+  const [initial] = useState<[number, number]>([vehicle.lat, vehicle.lng]);
+  const icon = useMemo(() => makeTruckIcon(), []);
+  useEffect(() => {
+    const current = marker.current;
+    if (!current) return;
+    const from = current.getLatLng();
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, Math.max(0, (now - start) / 2000));
+      current.setLatLng([from.lat + (vehicle.lat - from.lat) * t, from.lng + (vehicle.lng - from.lng) * t]);
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [vehicle.lat, vehicle.lng]);
+  return <Marker ref={marker} position={initial} icon={icon} zIndexOffset={1000} eventHandlers={{ click: () => onClick?.() }}><Popup><strong>{vehicle.label}</strong>{vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}<div className="text-xs">{vehicle.online === false ? "Localização desatualizada" : "Localização compartilhada"}</div></Popup></Marker>;
 }
 
 function MapClickHandler({ enabled, onMapClick }: { enabled: boolean; onMapClick?: (lat: number, lng: number) => void }) {
@@ -45,21 +67,24 @@ type Props = {
   routeGeometry?: [number, number][];
   height?: string;
   editable?: boolean;
+  previewGeometry?: [number, number][];
+  fitKey?: string;
   onPointDrag?: (key: string, lat: number, lng: number) => void;
   onMapClick?: (lat: number, lng: number) => void;
   onPointClick?: (point: MapPoint) => void;
   onVehicleClick?: (vehicle: MapVehicle) => void;
 };
 
-export default function MapView({ points = [], favoritePoints = [], vehicles = [], routeGeometry = [], height = "100%", editable = false, onPointDrag, onMapClick, onPointClick, onVehicleClick }: Props) {
+export default function MapView({ points = [], favoritePoints = [], vehicles = [], routeGeometry = [], height = "100%", editable = false, previewGeometry = [], fitKey, onPointDrag, onMapClick, onPointClick, onVehicleClick }: Props) {
   const center: [number, number] = useMemo(() => points.length ? [points[0].lat, points[0].lng] : vehicles.length ? [vehicles[0].lat, vehicles[0].lng] : [-15.78, -47.93], [points, vehicles]);
   return <MapContainer center={center} zoom={5} scrollWheelZoom style={{ height, width: "100%" }}>
     <MapClickHandler enabled={editable} onMapClick={onMapClick} />
-    <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+    <TileLayer maxZoom={19} attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+    {previewGeometry.length > 1 && <Polyline positions={previewGeometry} pathOptions={{ color: "#64748b", weight: 4, opacity: 0.7, dashArray: "8 8" }} />}
     {routeGeometry.length > 1 && <Polyline positions={routeGeometry} pathOptions={{ color: "#2563eb", weight: 5, opacity: 0.85 }} />}
-    {vehicles.map((vehicle) => <Marker key={`vehicle-${vehicle.key}`} position={[vehicle.lat, vehicle.lng]} icon={makeTruckIcon()} eventHandlers={{ click: () => onVehicleClick?.(vehicle) }}><Popup><strong>{vehicle.label}</strong>{vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}<div className="text-xs">{vehicle.online === false ? "Localização desatualizada" : "Localização compartilhada"}</div></Popup></Marker>)}
+    {vehicles.map((vehicle) => <TruckMarker key={`vehicle-${vehicle.key}`} vehicle={vehicle} onClick={() => onVehicleClick?.(vehicle)} />)}
     {points.map((p, i) => <Marker key={p.key ?? `${p.lat}-${p.lng}-${i}`} position={[p.lat, p.lng]} draggable={editable && Boolean(p.key)} eventHandlers={{ click: () => onPointClick?.(p), dragend: (event) => { if (!p.key || !onPointDrag) return; const position = event.target.getLatLng(); onPointDrag(p.key, position.lat, position.lng); } }} icon={makeNumberedIcon(p.ordem ?? i + 1, p.status === "CONCLUIDA" || p.concluido ? "#16a34a" : p.status === "CANCELADA" ? "#6b7280" : "#2563eb")}><Popup><strong>{p.label || `Parada ${i + 1}`}</strong><div className="text-xs">{p.status || "Pendente"}</div><div className="text-xs opacity-70">{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</div>{onPointClick ? <div className="mt-1 text-xs">Clique para ver as ações</div> : null}</Popup></Marker>)}
     {favoritePoints.map((favorito, i) => <Marker key={`favorito-${favorito.key ?? `${favorito.lat}-${favorito.lng}-${i}`}`} position={[favorito.lat, favorito.lng]} icon={L.divIcon({ className: "", html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>', iconSize: [32, 32], iconAnchor: [16, 16] })}><Popup><strong>★ {favorito.label || "Endereço favorito"}</strong></Popup></Marker>)}
-    <FitBounds points={points} geometry={routeGeometry} vehicles={vehicles} />
+    <FitBounds points={points} geometry={routeGeometry} vehicles={vehicles} fitKey={fitKey} />
   </MapContainer>;
 }

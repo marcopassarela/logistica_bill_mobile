@@ -29,42 +29,60 @@ function makeNumberedIcon(n: number, color = "#2563eb", etaMin?: number | null) 
 
 /** Caminhão visto de cima (vetorial) + placa — className limpa fundo branco do Leaflet */
 function makeTruckIcon(plate: string, online = true, headingDeg?: number | null) {
-  const ring = online ? "#22c55e" : "#94a3b8";
-  const body = online ? "#0f172a" : "#64748b";
   const safe = (plate || "—").slice(0, 8).toUpperCase();
-  const rot = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
+  const rotation = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
+  const color = online ? "#1687ff" : "#64748b";
+
   return L.divIcon({
     className: "lb-truck-marker",
     html: `
-      <div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))">
-        <div style="width:52px;height:52px;display:flex;align-items:center;justify-content:center;transform:rotate(${rot}deg)">
-          <svg width="48" height="48" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <!-- sombra -->
-            <ellipse cx="40" cy="74" rx="18" ry="4" fill="rgba(0,0,0,.28)"/>
-            <!-- carroceria (vista superior) -->
-            <rect x="22" y="8" width="36" height="56" rx="8" fill="${body}" stroke="${ring}" stroke-width="3"/>
-            <!-- cabine -->
-            <rect x="25" y="8" width="30" height="18" rx="5" fill="#1e293b"/>
-            <!-- para-brisa -->
-            <rect x="29" y="12" width="22" height="9" rx="2.5" fill="#38bdf8"/>
-            <!-- baú -->
-            <rect x="26" y="30" width="28" height="28" rx="3" fill="#334155"/>
-            <line x1="40" y1="32" x2="40" y2="56" stroke="#64748b" stroke-width="2"/>
-            <line x1="28" y1="43" x2="52" y2="43" stroke="#64748b" stroke-width="1.5"/>
-            <!-- rodas laterais -->
-            <rect x="16" y="16" width="7" height="14" rx="2.5" fill="#0b1220"/>
-            <rect x="57" y="16" width="7" height="14" rx="2.5" fill="#0b1220"/>
-            <rect x="16" y="44" width="7" height="14" rx="2.5" fill="#0b1220"/>
-            <rect x="57" y="44" width="7" height="14" rx="2.5" fill="#0b1220"/>
-            <!-- seta de direção -->
-            <path d="M40 2 L47 12 L33 12 Z" fill="${ring}"/>
+      <div style="
+        width:64px;
+        height:76px;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        pointer-events:none;
+        filter:drop-shadow(0 3px 5px rgba(0,0,0,.4));
+      ">
+        <div style="
+          width:54px;
+          height:54px;
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          transform:rotate(${rotation}deg);
+        ">
+          <svg width="54" height="54" viewBox="0 0 64 64"
+            xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="32" cy="32" r="27"
+              fill="${color}" stroke="#ffffff" stroke-width="4"/>
+            <path d="M32 9 L49 43 L32 35 L15 43 Z"
+              fill="#ffffff" stroke="#0b57b7" stroke-width="1.5"
+              stroke-linejoin="round"/>
+            <path d="M32 15 L32 33"
+              stroke="${color}" stroke-width="3"
+              stroke-linecap="round"/>
           </svg>
         </div>
-        <div style="margin-top:-4px;background:#0f172a;color:#fff;font-size:11px;font-weight:800;letter-spacing:.05em;padding:3px 8px;border-radius:7px;border:2px solid #fff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;line-height:1.1">${safe}</div>
+        <div style="
+          margin-top:-2px;
+          background:#0f172a;
+          color:#fff;
+          font-size:10px;
+          font-weight:800;
+          letter-spacing:.04em;
+          padding:3px 7px;
+          border-radius:6px;
+          border:2px solid #fff;
+          font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+          white-space:nowrap;
+          line-height:1.1;
+        ">${safe}</div>
       </div>
     `,
-    iconSize: [64, 72],
-    iconAnchor: [32, 44],
+    iconSize: [64, 76],
+    iconAnchor: [32, 27],
   });
 }
 

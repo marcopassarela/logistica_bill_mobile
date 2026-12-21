@@ -18,7 +18,22 @@ type Point = MapPoint & { id: string; nome: string; endereco: string | null; map
 type MonitoredRoute = { id: string; carregamentoId: string; nome: string; data: string; origem: string | null; destino: string | null; status: string; caminhao: { id: string; placa: string; marca: string | null; modelo: string | null }; motorista: { id: string; nome: string } | null; currentLat: number | null; currentLng: number | null; locationUpdatedAt: string | null; activeItemId: string | null; pontos: Point[] };
 
 function formatUpdated(value: string | null) { return value ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)) : "Ainda não compartilhada"; }
-function parseUrlCoordinates(value: string | null) { const m = value?.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/); return m ? { lat: Number(m[1]), lng: Number(m[2]) } : null; }
+function parseUrlCoordinates(value: string | null) {
+  if (!value) return null;
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (!match) continue;
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+  }
+  return null;
+}
 
 export default function RotasPage() {
   const router = useRouter(); const params = useSearchParams(); const { role, funcionarioId } = useUserAccess();

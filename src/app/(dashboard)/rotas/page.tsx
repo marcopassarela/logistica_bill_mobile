@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -118,6 +118,7 @@ async function reverseStreet(lat: number, lng: number): Promise<string | null> {
 }
 
 export default function RotasPage() {
+  const router = useRouter();
   const params = useSearchParams();
   const { role, funcionarioId } = useUserAccess();
   const [routes, setRoutes] = useState<MonitoredRoute[]>([]);
@@ -534,40 +535,30 @@ export default function RotasPage() {
   async function actionPoint(action: "iniciar" | "cancelar" | "concluir") {
     if (!selected || !selectedPoint) return;
 
-    // Abre a tela cheia IMEDIATAMENTE (antes de qualquer await) — senão o mapa nunca aparece
+    // Navegação em rota dedicada /navegacao (tela 100% real, fora do layout do dashboard)
     if (action === "iniciar") {
-      setNavigationMode(true);
-      setSelectedVehicleKey(selected.id);
-      setFocusToken((n) => n + 1);
-      lastSent.current = 0;
-      lastSentPos.current = null;
-      if (typeof navigator !== "undefined" && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (position) => void updateLocation(position),
-          () => {},
-          { enableHighAccuracy: true, timeout: 15000 }
-        );
+      let etaMin: number | null = null;
+      try {
+        const targetPoint = points.find((point) => point.key === selectedPoint.id);
+        if (origin && targetPoint) {
+          const result = await fetchDrivingRoute([origin, { lat: targetPoint.lat, lng: targetPoint.lng }]);
+          etaMin = result ? Math.round(result.durationMin) : null;
+        }
+      } catch {
+        etaMin = null;
       }
+      // marca parada e já abre a tela cheia nativa
+      void patchPoint(selectedPoint.id, { action, etaMin });
+      router.push(`/navegacao?rotaId=${encodeURIComponent(selected.id)}&itemId=${encodeURIComponent(selectedPoint.id)}`);
+      return;
     }
 
     if (action === "concluir" || action === "cancelar") {
-      // fecha só a UI de navegação; GPS continua
       setNavigationMode(false);
     }
 
-    let etaMin: number | null = null;
-    try {
-      const targetPoint = points.find((point) => point.key === selectedPoint.id);
-      if (action === "iniciar" && origin && targetPoint) {
-        const result = await fetchDrivingRoute([origin, { lat: targetPoint.lat, lng: targetPoint.lng }]);
-        etaMin = result ? Math.round(result.durationMin) : null;
-      }
-    } catch {
-      etaMin = null;
-    }
-
     // Sem avisos de "Trajeto iniciado / ETA / Parada cancelada"
-    await patchPoint(selectedPoint.id, { action, etaMin });
+    await patchPoint(selectedPoint.id, { action, etaMin: null });
   }
 
   function navigationUrl(point: Point) {
@@ -589,6 +580,13 @@ export default function RotasPage() {
 
   function focusTruck() {
     if (!selected) return;
+    // Motorista: abre navegação real em tela cheia
+    if (isDriver) {
+      const active = selected.pontos.find((p) => p.status === "EM_ANDAMENTO") ?? selected.pontos[0];
+      const q = active ? `&itemId=${encodeURIComponent(active.id)}` : "";
+      router.push(`/navegacao?rotaId=${encodeURIComponent(selected.id)}${q}`);
+      return;
+    }
     setSelectedVehicleKey(selected.id);
     setNavigationMode(true);
     setFocusToken((n) => n + 1);
@@ -1013,12 +1011,8 @@ export default function RotasPage() {
                           size="sm"
                           disabled={busy}
                           onClick={() => {
-                            // feedback visual imediato no clique
-                            setNavigationMode(true);
-                            if (selected) {
-                              setSelectedVehicleKey(selected.id);
-                              setFocusToken((n) => n + 1);
-                            }
+                            if (!selected || !selectedPoint) return;
+                            // Vai direto para a página de navegação em tela cheia
                             void actionPoint("iniciar");
                           }}
                         >

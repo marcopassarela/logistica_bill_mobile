@@ -133,6 +133,7 @@ export default function RotasPage() {
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [navigationMode, setNavigationMode] = useState(false);
+  const autoOpenedRouteRef = useRef<string | null>(null);
   const [liveSpeedKmh, setLiveSpeedKmh] = useState<number | null>(null);
   const [liveStreet, setLiveStreet] = useState<string | null>(null);
   const [liveHeading, setLiveHeading] = useState<number | null>(null);
@@ -394,10 +395,17 @@ export default function RotasPage() {
   }, [selectedPointId, selectedId]);
 
   useEffect(() => {
-    if (!selected) return;
-    const active = selected.pontos.some((p) => p.status === "EM_ANDAMENTO");
-    if (active && isDriver) setNavigationMode(true);
-  }, [selected, isDriver]);
+  if (!selected || !isDriver) return;
+
+  const active = selected.pontos.some(
+    (p) => p.status === "EM_ANDAMENTO"
+  );
+
+  if (active && autoOpenedRouteRef.current !== selected.id) {
+    autoOpenedRouteRef.current = selected.id;
+    setNavigationMode(true);
+  }
+}, [selected, isDriver]);
 
   useEffect(() => {
     if (!sharing || !("wakeLock" in navigator)) return;

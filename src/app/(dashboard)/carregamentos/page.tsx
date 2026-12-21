@@ -6,6 +6,7 @@ import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { ScreenAssembly } from "@/components/layout/ScreenAssembly";
 import { RecordListSkeleton } from "@/components/layout/PageSkeletons";
@@ -192,6 +193,7 @@ function num(v: number | string | null | undefined) {
 
 export default function CarregamentosPage() {
   const { can, role, funcionarioId } = useUserAccess();
+  const router = useRouter();
   const podeCriar = can("carregamentos.criar");
   const podeEditar = can("carregamentos.editar");
   const podeExcluir = can("carregamentos.excluir");
@@ -1749,37 +1751,15 @@ async function confirmDeleteItem(password: string) {
                                   </a>
                                 )}
 
-                                {it.mapaUrl?.trim() && <>
-                                  {it.mapaUrl2?.trim() && <div className="col-span-2 text-xs font-semibold text-muted-foreground">Localização 1</div>}
-                                  <a
-                                    className="flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
-                                    href={it.mapaUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <MapPin className="h-4 w-4 shrink-0" />
-                                    Google Maps
-                                  </a>
+                                {(it.mapaUrl?.trim() || it.mapaUrl2?.trim()) && <button
+                                  type="button"
+                                  className="col-span-2 flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
+                                  onClick={() => router.push(`/rotas?carregamentoId=${encodeURIComponent(c.id)}&itemId=${encodeURIComponent(it.id)}`)}
+                                >
+                                  <MapPin className="h-4 w-4 shrink-0" />
+                                  Localização
+                                </button>}
 
-                                  <a
-                                    className="flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/5 px-2 py-0 text-xs font-medium text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-400"
-                                    href={`https://www.waze.com/ul?q=${encodeURIComponent(textoParada(it))}&navigate=yes`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                  >
-                                    <Navigation className="h-4 w-4 shrink-0" />
-                                    Waze
-                                  </a>
-                                </>}
-                                {it.mapaUrl2?.trim() && <>
-                                  {it.mapaUrl?.trim() && <div className="col-span-2 mt-1 text-xs font-semibold text-muted-foreground">Localização 2</div>}
-                                  <a className="flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400" href={it.mapaUrl2} target="_blank" rel="noopener noreferrer">
-                                    <MapPin className="h-4 w-4 shrink-0" /> Google Maps
-                                  </a>
-                                  <a className="flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-500/5 px-2 text-xs font-medium text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-400" href={`https://www.waze.com/ul?q=${encodeURIComponent(it.mapaUrl2)}&navigate=yes`} target="_blank" rel="noopener noreferrer">
-                                    <Navigation className="h-4 w-4 shrink-0" /> Waze
-                                  </a>
-                                </>}
                               </div>
                             </>}
                           </div>

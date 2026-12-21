@@ -154,6 +154,7 @@ model Carregamento {
   updatedAt   DateTime           @updatedAt
 
   itens CarregamentoItem[]
+  rota  Rota?
 
   @@index([data])
   @@index([status])
@@ -192,9 +193,15 @@ model CarregamentoItem {
   notaFiscalData       Bytes?                 @db.ByteA // legado: será esvaziado após migração para o Blob
   notaFiscalPath       String?
   notaFiscalDisponivel Boolean                @default(false)
+  rotaStatus           StatusRotaPonto        @default(PENDENTE)
+  rotaIniciadaEm       DateTime?
+  rotaCanceladaEm      DateTime?
+  rotaConcluidaEm      DateTime?
+  rotaEtaMin           Int?
 
   @@index([carregamentoId, ordem])
   @@index([carregamentoId, notaFiscalDisponivel])
+  @@index([carregamentoId, rotaStatus])
 }
 
 enum StatusItemCarregamento {
@@ -258,6 +265,12 @@ model Rota {
   distanciaKm    Float?
   caminhaoId     String?
   caminhao       Caminhao?  @relation(fields: [caminhaoId], references: [id])
+  carregamentoId String?    @unique
+  carregamento   Carregamento? @relation(fields: [carregamentoId], references: [id], onDelete: Cascade)
+  currentLat     Float?
+  currentLng     Float?
+  locationUpdatedAt DateTime?
+  activeItemId   String?
   status         StatusRota @default(PLANEJADA)
   dataProgramada String?
   observacoes    String?
@@ -268,6 +281,14 @@ model Rota {
 
   @@index([status])
   @@index([dataProgramada])
+  @@index([status, locationUpdatedAt])
+}
+
+enum StatusRotaPonto {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
 }
 
 enum StatusRota {

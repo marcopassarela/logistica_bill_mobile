@@ -155,6 +155,21 @@ export default function RotasPage() {
     setPortalReady(true);
   }, []);
 
+  // Trava scroll do body no modo navegação (estilo Waze / Google Maps)
+  useEffect(() => {
+    if (!navigationMode) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevTouch = document.body.style.touchAction;
+    document.body.style.overflow = "hidden";
+    document.body.style.touchAction = "none";
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.touchAction = prevTouch;
+      document.documentElement.style.overflow = "";
+    };
+  }, [navigationMode]);
+
   const mergeLocation = useCallback((rotaId: string, lat: number, lng: number, speedKmh?: number | null, at?: string) => {
     setRoutes((old) =>
       old.map((route) =>
@@ -564,62 +579,143 @@ export default function RotasPage() {
       : selected?.caminhao.placa;
   const displayStreet = selectedVehicleKey === selected?.id || !selectedVehicleKey ? liveStreet : null;
 
-  const mapBlock = (
-    <MapView
-      points={points}
-      vehicles={vehicles}
-      routeGeometry={routeGeometry}
-      previewGeometry={isDriver && navigationMode ? [] : previewGeometry}
-      fitKey={selected?.id}
-      navigationMode={navigationMode}
-      followVehicleKey={followKey}
-      followZoom={17}
-      focusToken={focusToken}
-      onPointClick={(point) => setSelectedPointId(point.key ?? null)}
-      onVehicleClick={onVehicleClick}
-    />
-  );
+  const mapProps = {
+    points,
+    vehicles,
+    routeGeometry,
+    previewGeometry: isDriver && navigationMode ? ([] as [number, number][]) : previewGeometry,
+    fitKey: selected?.id,
+    navigationMode,
+    followVehicleKey: followKey,
+    followZoom: 18,
+    focusToken,
+    invalidateToken: focusToken + (navigationMode ? 1000 : 0),
+    onPointClick: (point: MapPoint) => setSelectedPointId(point.key ?? null),
+    onVehicleClick,
+  };
 
+  // Overlay nativo: 100vw x 100dvh, portal no body — estilo Google Maps / Waze
   const fullscreenOverlay =
-    portalReady && navigationMode && isDriver
+    portalReady && navigationMode
       ? createPortal(
-          <div className="fixed inset-0 z-[9999] flex flex-col bg-background">
-            <div className="pointer-events-none absolute left-0 right-0 top-0 z-[10000] flex items-start justify-between gap-2 p-3 safe-area-top">
-              <div className="pointer-events-auto flex max-w-[78%] flex-col gap-1 rounded-2xl border bg-background/95 px-3 py-2 shadow-lg backdrop-blur">
-                <div className="flex items-center gap-2 font-mono text-sm font-bold">
-                  <Truck className="h-4 w-4 text-primary" />
+          <div
+            style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: "100vw",
+              height: "100dvh",
+              maxHeight: "100dvh",
+              zIndex: 2147483000,
+              display: "flex",
+              flexDirection: "column",
+              background: "#0f172a",
+              margin: 0,
+              padding: 0,
+            }}
+          >
+            {/* HUD topo */}
+            <div
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                zIndex: 10,
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: 8,
+                padding: "max(12px, env(safe-area-inset-top)) 12px 0 12px",
+                pointerEvents: "none",
+              }}
+            >
+              <div
+                style={{
+                  pointerEvents: "auto",
+                  maxWidth: "78%",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  borderRadius: 16,
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  background: "rgba(15,23,42,0.92)",
+                  color: "#fff",
+                  padding: "10px 14px",
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "ui-monospace, monospace", fontWeight: 800, fontSize: 14 }}>
+                  <Truck className="h-4 w-4" style={{ color: "#38bdf8" }} />
                   {selected?.caminhao.placa ?? "—"}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 12, color: "#cbd5e1" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#fff", fontSize: 15 }}>
                     <Gauge className="h-3.5 w-3.5" />
                     {formatSpeed(displaySpeed)}
                   </span>
                   {liveStreet && (
-                    <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{liveStreet}</span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                      <MapPin className="h-3.5 w-3.5" style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{liveStreet}</span>
                     </span>
                   )}
                 </div>
               </div>
-              <Button
+              <button
                 type="button"
-                size="icon"
-                variant="secondary"
-                className="pointer-events-auto h-11 w-11 rounded-full shadow-lg"
                 onClick={() => setNavigationMode(false)}
-                aria-label="Fechar mapa"
+                aria-label="Fechar navegação"
+                style={{
+                  pointerEvents: "auto",
+                  width: 44,
+                  height: 44,
+                  borderRadius: 999,
+                  border: "none",
+                  background: "rgba(15,23,42,0.92)",
+                  color: "#fff",
+                  boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                }}
               >
                 <X className="h-5 w-5" />
-              </Button>
+              </button>
             </div>
-            <div className="min-h-0 flex-1">{mapBlock}</div>
+
+            {/* MAPA — ocupa 100% da tela */}
+            <div style={{ flex: 1, minHeight: 0, width: "100%", height: "100%", position: "relative" }}>
+              <div style={{ position: "absolute", inset: 0 }}>
+                <MapView {...mapProps} height="100%" />
+              </div>
+            </div>
+
+            {/* Barra inferior (cliente atual) */}
             {selectedPoint && (
-              <div className="z-[10000] border-t bg-background/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,.08)] backdrop-blur">
-                <p className="truncate text-sm font-semibold">{selectedPoint.nome}</p>
-                {selectedPoint.endereco && <p className="truncate text-xs text-muted-foreground">{selectedPoint.endereco}</p>}
-                <div className="mt-2 flex flex-wrap gap-2">
+              <div
+                style={{
+                  zIndex: 10,
+                  borderTop: "1px solid rgba(255,255,255,0.1)",
+                  background: "rgba(15,23,42,0.96)",
+                  color: "#fff",
+                  padding: "12px 14px max(12px, env(safe-area-inset-bottom)) 14px",
+                  boxShadow: "0 -8px 28px rgba(0,0,0,0.35)",
+                }}
+              >
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {selectedPoint.nome}
+                </p>
+                {selectedPoint.endereco && (
+                  <p style={{ margin: "2px 0 0", fontSize: 12, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {selectedPoint.endereco}
+                  </p>
+                )}
+                <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 8 }}>
                   {selectedPoint.status === "EM_ANDAMENTO" && (
                     <Button type="button" size="sm" disabled={busy} onClick={() => void actionPoint("concluir")}>
                       <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
@@ -627,7 +723,7 @@ export default function RotasPage() {
                     </Button>
                   )}
                   {selectedPoint.status === "EM_ANDAMENTO" && (
-                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void actionPoint("cancelar")}>
+                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void actionPoint("cancelar")}>
                       <XCircle className="mr-1 h-3.5 w-3.5" />
                       Cancelar
                     </Button>
@@ -637,6 +733,7 @@ export default function RotasPage() {
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="border-white/20 bg-transparent text-white hover:bg-white/10"
                       onClick={() => window.open(navigationUrl(selectedPoint)!, "_blank", "noopener")}
                     >
                       <ExternalLink className="mr-1 h-3.5 w-3.5" />
@@ -644,7 +741,7 @@ export default function RotasPage() {
                     </Button>
                   )}
                   {selectedPoint.rotaEtaMin != null && selectedPoint.status === "EM_ANDAMENTO" && (
-                    <span className="ml-auto inline-flex items-center gap-1 self-center text-xs text-muted-foreground">
+                    <span style={{ marginLeft: "auto", alignSelf: "center", fontSize: 12, color: "#94a3b8", display: "inline-flex", alignItems: "center", gap: 4 }}>
                       <Clock3 className="h-3.5 w-3.5" />
                       {selectedPoint.rotaEtaMin} min
                     </span>
@@ -733,7 +830,15 @@ export default function RotasPage() {
               Mapa operacional
             </CardTitle>
           </CardHeader>
-          <CardContent className="h-[480px] p-0 sm:h-[640px]">{mapBlock}</CardContent>
+          <CardContent className="h-[480px] p-0 sm:h-[640px]">
+            {navigationMode ? (
+              <div className="flex h-full items-center justify-center bg-slate-900 text-sm text-slate-300">
+                Navegação em tela cheia…
+              </div>
+            ) : (
+              <MapView {...mapProps} height="100%" />
+            )}
+          </CardContent>
         </Card>
 
         <div className="min-w-0 space-y-4">

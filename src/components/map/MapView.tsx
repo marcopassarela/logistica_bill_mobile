@@ -114,6 +114,30 @@ function FollowVehicle({
   return null;
 }
 
+
+function InvalidateSize({ trigger }: { trigger?: number | boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    const run = () => {
+      map.invalidateSize({ animate: false });
+    };
+    run();
+    const t1 = window.setTimeout(run, 50);
+    const t2 = window.setTimeout(run, 250);
+    const t3 = window.setTimeout(run, 600);
+    window.addEventListener("resize", run);
+    window.addEventListener("orientationchange", run);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.removeEventListener("resize", run);
+      window.removeEventListener("orientationchange", run);
+    };
+  }, [map, trigger]);
+  return null;
+}
+
 function FitBoundsOnce({
   points,
   geometry,
@@ -231,6 +255,7 @@ type Props = {
   followVehicleKey?: string | null;
   followZoom?: number;
   focusToken?: number;
+  invalidateToken?: number;
   onPointDrag?: (key: string, lat: number, lng: number) => void;
   onMapClick?: (lat: number, lng: number) => void;
   onPointClick?: (point: MapPoint) => void;
@@ -250,6 +275,7 @@ export default function MapView({
   followVehicleKey = null,
   followZoom = 17,
   focusToken = 0,
+  invalidateToken = 0,
   onPointDrag,
   onMapClick,
   onPointClick,
@@ -379,6 +405,7 @@ export default function MapView({
           </Marker>
         ))}
 
+        <InvalidateSize trigger={invalidateToken} />
         <FollowVehicle
           vehicle={followVehicle}
           enabled={Boolean((navigationMode || focusToken > 0) && followVehicle)}

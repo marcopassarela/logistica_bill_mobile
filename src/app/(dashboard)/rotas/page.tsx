@@ -15,8 +15,8 @@ import {
   Navigation,
   Pencil,
   RefreshCw,
-  Route as RouteIcon,
   Truck,
+  X,
   XCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,6 +60,7 @@ type MonitoredRoute = {
   motorista: { id: string; nome: string } | null;
   currentLat: number | null;
   currentLng: number | null;
+  currentSpeedKmh?: number | null;
   locationUpdatedAt: string | null;
   activeItemId: string | null;
   pontos: Point[];
@@ -76,7 +77,17 @@ function formatSpeed(kmh: number | null | undefined) {
   return `${Math.max(0, Math.round(kmh))} km/h`;
 }
 
-/** Reverse geocode leve (Nominatim) — só quando a posição muda de forma relevante. */
+function haversineM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const R = 6371000;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
 async function reverseStreet(lat: number, lng: number): Promise<string | null> {
   try {
     const url = new URL("https://nominatim.openstreetmap.org/reverse");
@@ -91,12 +102,12 @@ async function reverseStreet(lat: number, lng: number): Promise<string | null> {
     });
     if (!response.ok) return null;
     const data = (await response.json()) as {
-      address?: { road?: string; pedestrian?: string; suburb?: string; neighbourhood?: string; city_district?: string };
+      address?: { road?: string; pedestrian?: string; suburb?: string; neighbourhood?: string };
       name?: string;
       display_name?: string;
     };
     const road = data.address?.road || data.address?.pedestrian || data.name;
-    const area = data.address?.suburb || data.address?.neighbourhood || data.address?.city_district;
+    const area = data.address?.suburb || data.address?.neighbourhood;
     if (road && area) return `${road} · ${area}`;
     if (road) return road;
     return data.display_name?.split(",").slice(0, 2).join(", ") ?? null;
@@ -118,15 +129,19 @@ export default function RotasPage() {
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [navigationMode, setNavigationMode] = useState(false);
   const [liveSpeedKmh, setLiveSpeedKmh] = useState<number | null>(null);
   const [liveStreet, setLiveStreet] = useState<string | null>(null);
+  const [liveHeading, setLiveHeading] = useState<number | null>(null);
   const [selectedVehicleKey, setSelectedVehicleKey] = useState<string | null>(null);
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
+  const lastSentPos = useRef<{ lat: number; lng: number } | null>(null);
   const lastStreetAt = useRef(0);
   const lastStreetPos = useRef<{ lat: number; lng: number } | null>(null);
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
 
   const isAdmin = role === "ADMIN";
   const isDriver = !isAdmin && Boolean(funcionarioId);
@@ -134,43 +149,91 @@ export default function RotasPage() {
   const selected = routes.find((route) => route.id === selectedId) ?? routes[0] ?? null;
   const selectedPoint = selected?.pontos.find((point) => point.id === selectedPointId) ?? null;
 
-  const load = useCallback(async () => {
-    setRefreshing(true);
+  /** Merge suave: atualiza só posição/velocidade sem trocar a lista inteira (evita piscar a rota). */
+  const mergeLocation = useCallback((rotaId: string, lat: number, lng: number, speedKmh?: number | null, at?: string) => {
+    setRoutes((old) =>
+      old.map((route) =>
+        route.id === rotaId
+          ? {
+              ...route,
+              currentLat: lat,
+              currentLng: lng,
+              currentSpeedKmh: speedKmh ?? route.currentSpeedKmh ?? null,
+              locationUpdatedAt: at ?? new Date().toISOString(),
+            }
+          : route
+      )
+    );
+  }, []);
+
+  const load = useCallback(async (soft = false) => {
+    if (!soft) setRefreshing(true);
     try {
       const carregamentoId = params.get("carregamentoId");
       const query = carregamentoId ? `&carregamentoId=${encodeURIComponent(carregamentoId)}` : "";
       const response = await fetch(`/api/rotas?monitoramento=true${query}`, { cache: "no-store" });
       if (!response.ok) throw new Error("Não foi possível carregar o monitoramento.");
       const data = (await response.json()) as MonitoredRoute[];
-      setRoutes(data);
-      setSelectedId((current) => (current && data.some((item) => item.id === current) ? current : data[0]?.id ?? null));
-      if (!data.length) setSelectedPointId(null);
-    } catch (error) {
-      setMessage({ type: "err", text: error instanceof Error ? error.message : "Erro ao carregar as rotas." });
+
+      if (soft) {
+        // Atualiza só telemetria das rotas já carregadas; não reseta seleção nem geometria
+        setRoutes((prev) => {
+          if (!prev.length) return data;
+          const byId = new Map(data.map((r) => [r.id, r]));
+          return prev.map((r) => {
+            const next = byId.get(r.id);
+            if (!next) return r;
+            return {
+              ...r,
+              currentLat: next.currentLat,
+              currentLng: next.currentLng,
+              currentSpeedKmh: next.currentSpeedKmh ?? r.currentSpeedKmh,
+              locationUpdatedAt: next.locationUpdatedAt,
+              pontos: next.pontos?.length ? next.pontos : r.pontos,
+              status: next.status,
+              activeItemId: next.activeItemId,
+            };
+          });
+        });
+      } else {
+        setRoutes(data);
+        setSelectedId((current) => (current && data.some((item) => item.id === current) ? current : data[0]?.id ?? null));
+        if (!data.length) setSelectedPointId(null);
+      }
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erro ao carregar as rotas.");
     } finally {
       setRefreshing(false);
     }
   }, [params]);
 
   useEffect(() => {
-    void load();
+    void load(false);
   }, [load]);
 
+  // Eventos de dados: soft refresh (não pisca a polyline)
   useEffect(() => {
     const handler = (event: Event) => {
       const modules = (event as CustomEvent<{ modules?: string[] }>).detail?.modules ?? [];
-      if (modules.includes("rotas") || modules.includes("carregamentos")) void load();
+      if (modules.includes("rotas") || modules.includes("carregamentos")) void load(true);
     };
     window.addEventListener("logistica:data-changed", handler);
     return () => window.removeEventListener("logistica:data-changed", handler);
   }, [load]);
+
+  // ADM: polling leve só de telemetria (sem Ably), a cada 12s
+  useEffect(() => {
+    if (!isAdmin) return;
+    const id = window.setInterval(() => void load(true), 12000);
+    return () => window.clearInterval(id);
+  }, [isAdmin, load]);
 
   useEffect(() => {
     const itemId = params.get("itemId");
     if (itemId && selected?.pontos.some((point) => point.id === itemId)) setSelectedPointId(itemId);
   }, [params, selected]);
 
-  // Resolve coordenadas faltantes
   useEffect(() => {
     if (!selected) return;
     let cancelled = false;
@@ -189,7 +252,7 @@ export default function RotasPage() {
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const points = useMemo(
     () =>
@@ -214,21 +277,24 @@ export default function RotasPage() {
   );
 
   const vehicles = useMemo<MapVehicle[]>(() => {
-    // Motorista só vê o próprio caminhão no mapa
     const list = isDriver ? routes.filter((r) => r.id === selected?.id) : routes;
     return list
       .filter((route) => route.currentLat != null && route.currentLng != null)
-      .map((route) => ({
-        key: route.id,
-        lat: route.currentLat!,
-        lng: route.currentLng!,
-        label: route.caminhao.placa,
-        subtitle: route.motorista?.nome ?? "Motorista não informado",
-        online: route.locationUpdatedAt ? Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 : false,
-        speedKmh: route.id === selected?.id ? liveSpeedKmh : null,
-        street: route.id === selected?.id ? liveStreet : null,
-      }));
-  }, [routes, isDriver, selected?.id, liveSpeedKmh, liveStreet]);
+      .map((route) => {
+        const isSelected = route.id === selected?.id;
+        return {
+          key: route.id,
+          lat: route.currentLat!,
+          lng: route.currentLng!,
+          label: route.caminhao.placa,
+          subtitle: route.motorista?.nome ?? "Motorista não informado",
+          online: route.locationUpdatedAt ? Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 : false,
+          speedKmh: isSelected ? liveSpeedKmh ?? route.currentSpeedKmh ?? null : route.currentSpeedKmh ?? null,
+          street: isSelected ? liveStreet : null,
+          heading: isSelected ? liveHeading : null,
+        };
+      });
+  }, [routes, isDriver, selected?.id, liveSpeedKmh, liveStreet, liveHeading]);
 
   const origin =
     selected?.currentLat != null && selected.currentLng != null
@@ -238,58 +304,61 @@ export default function RotasPage() {
   const target = points.find(
     (point) => point.key === (selectedPointId ?? selected?.pontos.find((p) => p.status === "EM_ANDAMENTO")?.id)
   );
-  const legKey = origin && target ? `${origin.lat},${origin.lng};${target.lat},${target.lng}` : "";
-  const previewKey = points
+  const legKey = origin && target ? `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)};${target.lat.toFixed(4)},${target.lng.toFixed(4)}` : "";
+  const previewStopsKey = points
     .filter((p) => p.status !== "CONCLUIDA" && p.status !== "CANCELADA")
-    .map((p) => `${p.lat},${p.lng}`)
+    .map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`)
     .join(";");
 
-  // Trecho atual (caminhão → cliente em andamento)
+  // Geometria do trecho atual — só recalcula quando origem/destino mudam de forma relevante
   useEffect(() => {
     let cancelled = false;
-    setRouteGeometry([]);
-    if (!origin || !target) return;
+    if (!origin || !target) {
+      setRouteGeometry([]);
+      return;
+    }
     fetchDrivingRoute([origin, { lat: target.lat, lng: target.lng }]).then((result) => {
       if (!cancelled) setRouteGeometry(result?.geometry ?? []);
     });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [legKey]);
+  }, [legKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Preview da rota completa (só ADM / fora do modo navegação)
   useEffect(() => {
     let cancelled = false;
-    setPreviewGeometry([]);
-    if (navigationMode && isDriver) return;
-    const stops = previewKey
-      ? previewKey.split(";").map((pair) => {
+    if (navigationMode && isDriver) {
+      setPreviewGeometry([]);
+      return;
+    }
+    const stops = previewStopsKey
+      ? previewStopsKey.split(";").map((pair) => {
           const [lat, lng] = pair.split(",").map(Number);
           return { lat, lng };
         })
       : [];
-    if (stops.length < 2) return;
+    if (stops.length < 2) {
+      setPreviewGeometry([]);
+      return;
+    }
     fetchDrivingRoute(stops).then((result) => {
       if (!cancelled) setPreviewGeometry(result?.geometry ?? []);
     });
     return () => {
       cancelled = true;
     };
-  }, [previewKey, navigationMode, isDriver]);
+  }, [previewStopsKey, navigationMode, isDriver]);
 
   useEffect(() => {
     setNewLocation(null);
   }, [selectedPointId, selectedId]);
 
-  // Auto-ativa navegação se já houver parada em andamento
   useEffect(() => {
     if (!selected) return;
     const active = selected.pontos.some((p) => p.status === "EM_ANDAMENTO");
     if (active && isDriver) setNavigationMode(true);
   }, [selected, isDriver]);
 
-  // Wake lock enquanto compartilha GPS
   useEffect(() => {
     if (!sharing || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
@@ -314,68 +383,69 @@ export default function RotasPage() {
   async function maybeUpdateStreet(lat: number, lng: number) {
     const now = Date.now();
     const prev = lastStreetPos.current;
-    const movedEnough =
-      !prev || Math.hypot(lat - prev.lat, lng - prev.lng) > 0.00025; /* ~25–30 m */
-    if (!movedEnough && now - lastStreetAt.current < 45000) return;
+    const movedEnough = !prev || haversineM(prev, { lat, lng }) > 40;
+    if (!movedEnough && now - lastStreetAt.current < 60000) return;
     lastStreetAt.current = now;
     lastStreetPos.current = { lat, lng };
     const street = await reverseStreet(lat, lng);
     if (street) setLiveStreet(street);
   }
 
+  /**
+   * GPS: só envia ao servidor quando houve movimento real (~15 m) ou passaram 15 s.
+   * Atualiza UI local sempre (sem recarregar a rota → sem piscar).
+   */
   async function updateLocation(position: GeolocationPosition) {
     if (!selected) return;
-    const { latitude, longitude, speed, accuracy } = position.coords;
-    const kmh = speed != null && speed >= 0 ? speed * 3.6 : liveSpeedKmh;
-    if (speed != null && speed >= 0) setLiveSpeedKmh(speed * 3.6);
+    const { latitude, longitude, speed, heading, accuracy } = position.coords;
+    const kmh = speed != null && speed >= 0 ? speed * 3.6 : null;
+    if (kmh != null) setLiveSpeedKmh(kmh);
+    if (heading != null && heading >= 0) setLiveHeading(heading);
+
+    mergeLocation(selected.id, latitude, longitude, kmh);
     void maybeUpdateStreet(latitude, longitude);
 
     const now = Date.now();
-    if (now - lastSent.current < 8000) {
-      // Atualiza UI local mesmo sem enviar ao servidor
-      setRoutes((old) =>
-        old.map((route) =>
-          route.id === selected.id
-            ? { ...route, currentLat: latitude, currentLng: longitude, locationUpdatedAt: new Date().toISOString() }
-            : route
-        )
-      );
-      return;
-    }
+    const prev = lastSentPos.current;
+    const moved = !prev || haversineM(prev, { lat: latitude, lng: longitude }) >= 15;
+    const timedOut = now - lastSent.current >= 15000;
+    if (!moved && !timedOut) return;
+
     lastSent.current = now;
-    const response = await fetch(`/api/rotas/${selected.id}/localizacao`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lat: latitude,
-        lng: longitude,
-        accuracy,
-        speedKmh: kmh != null ? Math.round(kmh * 10) / 10 : undefined,
-      }),
-    });
-    if (!response.ok) return;
-    setRoutes((old) =>
-      old.map((route) =>
-        route.id === selected.id
-          ? { ...route, currentLat: latitude, currentLng: longitude, locationUpdatedAt: new Date().toISOString() }
-          : route
-      )
-    );
+    lastSentPos.current = { lat: latitude, lng: longitude };
+
+    try {
+      const response = await fetch(`/api/rotas/${selected.id}/localizacao`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lat: latitude,
+          lng: longitude,
+          accuracy,
+          speedKmh: kmh != null ? Math.round(kmh * 10) / 10 : undefined,
+          heading: heading != null && heading >= 0 ? heading : undefined,
+        }),
+      });
+      if (!response.ok) return;
+      // não chama load() — evita piscar a polyline
+    } catch {
+      /* offline: UI local já atualizada */
+    }
   }
 
   useEffect(() => {
     if (!isDriver || !selected || watchId.current != null) return;
     if (!navigator.geolocation) {
-      setMessage({ type: "err", text: "Este dispositivo não oferece geolocalização." });
+      setError("Este dispositivo não oferece geolocalização.");
       return;
     }
     watchId.current = navigator.geolocation.watchPosition(
       (position) => void updateLocation(position),
       () => {
         setSharing(false);
-        setMessage({ type: "err", text: "Permita o acesso à localização para acompanhar o caminhão em tempo real." });
+        setError("Permita o acesso à localização para acompanhar o caminhão em tempo real.");
       },
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
     );
     setSharing(true);
     return () => {
@@ -393,7 +463,7 @@ export default function RotasPage() {
     []
   );
 
-  async function patchPoint(pointId: string, body: Record<string, unknown>, success: string | null) {
+  async function patchPoint(pointId: string, body: Record<string, unknown>) {
     if (!selected) return false;
     setBusy(true);
     try {
@@ -404,7 +474,7 @@ export default function RotasPage() {
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
-        setMessage({ type: "err", text: data?.error || "Não foi possível atualizar a parada." });
+        setError(data?.error || "Não foi possível atualizar a parada.");
         return false;
       }
       setResolved((old) => {
@@ -412,12 +482,11 @@ export default function RotasPage() {
         delete next[pointId];
         return next;
       });
-      if (success) setMessage({ type: "ok", text: success });
-      else setMessage(null);
-      await load();
+      setError(null);
+      await load(false);
       return true;
     } catch {
-      setMessage({ type: "err", text: "Sem conexão. Tente novamente." });
+      setError("Sem conexão. Tente novamente.");
       return false;
     } finally {
       setBusy(false);
@@ -437,6 +506,7 @@ export default function RotasPage() {
       setSelectedVehicleKey(selected.id);
       if (isDriver) {
         lastSent.current = 0;
+        lastSentPos.current = null;
         navigator.geolocation?.getCurrentPosition(
           (position) => void updateLocation(position),
           () => {},
@@ -445,21 +515,10 @@ export default function RotasPage() {
       }
     }
     if (action === "concluir" || action === "cancelar") {
-      // Sai do modo navegação se não houver outra parada em andamento
       setNavigationMode(false);
     }
-
-    // Mensagens discretas — sem o aviso antigo de "Parada cancelada. Toque nela para retomar."
-    const successMsg =
-      action === "iniciar"
-        ? etaMin == null
-          ? "Trajeto iniciado."
-          : `Trajeto iniciado · ETA ${etaMin} min`
-        : action === "concluir"
-          ? "Entrega concluída."
-          : null; // cancelar: sem toast barulhento
-
-    await patchPoint(selectedPoint.id, { action, etaMin }, successMsg);
+    // Sem toasts de "Trajeto iniciado / ETA / Parada cancelada..."
+    await patchPoint(selectedPoint.id, { action, etaMin });
   }
 
   function navigationUrl(point: Point) {
@@ -474,11 +533,105 @@ export default function RotasPage() {
   function onVehicleClick(vehicle: MapVehicle) {
     setSelectedId(vehicle.key);
     setSelectedVehicleKey(vehicle.key);
-    if (isDriver) setNavigationMode(true);
   }
 
   const followKey = navigationMode ? selected?.id ?? selectedVehicleKey : selectedVehicleKey;
+  const displaySpeed = liveSpeedKmh ?? selected?.currentSpeedKmh ?? null;
 
+  const mapBlock = (
+    <MapView
+      points={points}
+      vehicles={vehicles}
+      routeGeometry={routeGeometry}
+      previewGeometry={isDriver && navigationMode ? [] : previewGeometry}
+      fitKey={selected?.id}
+      navigationMode={navigationMode}
+      followVehicleKey={followKey}
+      followZoom={17}
+      onPointClick={(point) => setSelectedPointId(point.key ?? null)}
+      onVehicleClick={onVehicleClick}
+    />
+  );
+
+  // ========== MODO TELA CHEIA (motorista / Iniciar trajeto) ==========
+  if (navigationMode && isDriver) {
+    return (
+      <div className="fixed inset-0 z-[80] flex flex-col bg-background">
+        <div className="pointer-events-none absolute left-0 right-0 top-0 z-[90] flex items-start justify-between gap-2 p-3">
+          <div className="pointer-events-auto flex max-w-[75%] flex-col gap-1 rounded-2xl border bg-background/95 px-3 py-2 shadow-lg backdrop-blur">
+            <div className="flex items-center gap-2 font-mono text-sm font-bold">
+              <Truck className="h-4 w-4 text-primary" />
+              {selected?.caminhao.placa ?? "—"}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                <Gauge className="h-3.5 w-3.5" />
+                {formatSpeed(displaySpeed)}
+              </span>
+              {liveStreet && (
+                <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{liveStreet}</span>
+                </span>
+              )}
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="icon"
+            variant="secondary"
+            className="pointer-events-auto h-10 w-10 rounded-full shadow-lg"
+            onClick={() => setNavigationMode(false)}
+            aria-label="Fechar mapa"
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
+
+        <div className="min-h-0 flex-1">{mapBlock}</div>
+
+        {selectedPoint && (
+          <div className="z-[90] border-t bg-background/95 p-3 shadow-[0_-4px_20px_rgba(0,0,0,.08)] backdrop-blur">
+            <p className="truncate text-sm font-semibold">{selectedPoint.nome}</p>
+            {selectedPoint.endereco && <p className="truncate text-xs text-muted-foreground">{selectedPoint.endereco}</p>}
+            <div className="mt-2 flex flex-wrap gap-2">
+              {selectedPoint.status === "EM_ANDAMENTO" && (
+                <Button type="button" size="sm" disabled={busy} onClick={() => void actionPoint("concluir")}>
+                  <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                  Concluir
+                </Button>
+              )}
+              {selectedPoint.status === "EM_ANDAMENTO" && (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void actionPoint("cancelar")}>
+                  <XCircle className="mr-1 h-3.5 w-3.5" />
+                  Cancelar
+                </Button>
+              )}
+              {navigationUrl(selectedPoint) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => window.open(navigationUrl(selectedPoint)!, "_blank", "noopener")}
+                >
+                  <ExternalLink className="mr-1 h-3.5 w-3.5" />
+                  Maps
+                </Button>
+              )}
+              {selectedPoint.rotaEtaMin != null && selectedPoint.status === "EM_ANDAMENTO" && (
+                <span className="ml-auto inline-flex items-center gap-1 self-center text-xs text-muted-foreground">
+                  <Clock3 className="h-3.5 w-3.5" />
+                  {selectedPoint.rotaEtaMin} min
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ========== LAYOUT NORMAL ==========
   return (
     <div className="w-full space-y-4 overflow-x-clip">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -491,7 +644,7 @@ export default function RotasPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {selected && (
+          {selected && !isDriver && (
             <Button
               variant={navigationMode ? "default" : "outline"}
               size="sm"
@@ -504,27 +657,18 @@ export default function RotasPage() {
               {navigationMode ? "Navegação ativa" : "Focar no caminhão"}
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={refreshing}>
+          <Button variant="outline" size="sm" onClick={() => void load(false)} disabled={refreshing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
             Atualizar
           </Button>
         </div>
       </div>
 
-      {message && (
-        <p
-          className={`rounded-lg border px-3 py-2 text-sm ${
-            message.type === "ok"
-              ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700"
-              : "border-destructive/30 bg-destructive/5 text-destructive"
-          }`}
-        >
-          {message.text}
-        </p>
+      {error && (
+        <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>
       )}
 
-      {/* Barra de telemetria do caminhão selecionado */}
-      {selected && (selected.currentLat != null || liveSpeedKmh != null || liveStreet) && (
+      {selected && (selected.currentLat != null || displaySpeed != null || liveStreet) && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
           <div className="flex items-center gap-2 font-mono font-bold">
             <Truck className="h-4 w-4 text-primary" />
@@ -532,7 +676,7 @@ export default function RotasPage() {
           </div>
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <Gauge className="h-3.5 w-3.5" />
-            <span className="font-semibold text-foreground">{formatSpeed(liveSpeedKmh)}</span>
+            <span className="font-semibold text-foreground">{formatSpeed(displaySpeed)}</span>
           </div>
           {liveStreet && (
             <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
@@ -540,15 +684,19 @@ export default function RotasPage() {
               <span className="truncate">{liveStreet}</span>
             </div>
           )}
-          <Badge variant={sharing || (selected.locationUpdatedAt && Date.now() - new Date(selected.locationUpdatedAt).getTime() < 120000) ? "success" : "secondary"}>
-            {sharing ? "GPS ativo" : selected.locationUpdatedAt && Date.now() - new Date(selected.locationUpdatedAt).getTime() < 120000 ? "Online" : "Aguardando GPS"}
+          <Badge
+            variant={
+              sharing || (selected.locationUpdatedAt && Date.now() - new Date(selected.locationUpdatedAt).getTime() < 120000)
+                ? "success"
+                : "secondary"
+            }
+          >
+            {sharing
+              ? "GPS ativo"
+              : selected.locationUpdatedAt && Date.now() - new Date(selected.locationUpdatedAt).getTime() < 120000
+                ? "Online"
+                : "Aguardando GPS"}
           </Badge>
-          {navigationMode && (
-            <Badge variant="outline" className="gap-1">
-              <RouteIcon className="h-3 w-3" />
-              Modo navegação
-            </Badge>
-          )}
         </div>
       )}
 
@@ -557,27 +705,13 @@ export default function RotasPage() {
           <CardHeader className="border-b py-3">
             <CardTitle className="flex items-center gap-2 text-base">
               <MapPin className="h-4 w-4" />
-              {navigationMode ? "Navegação" : "Mapa operacional"}
+              Mapa operacional
             </CardTitle>
           </CardHeader>
-          <CardContent className="h-[480px] p-0 sm:h-[640px]">
-            <MapView
-              points={points}
-              vehicles={vehicles}
-              routeGeometry={routeGeometry}
-              previewGeometry={isDriver && navigationMode ? [] : previewGeometry}
-              fitKey={selected?.id}
-              navigationMode={navigationMode}
-              followVehicleKey={followKey}
-              followZoom={17}
-              onPointClick={(point) => setSelectedPointId(point.key ?? null)}
-              onVehicleClick={onVehicleClick}
-            />
-          </CardContent>
+          <CardContent className="h-[480px] p-0 sm:h-[640px]">{mapBlock}</CardContent>
         </Card>
 
         <div className="min-w-0 space-y-4">
-          {/* Lista de caminhões: SOMENTE ADM */}
           {isAdmin && (
             <Card>
               <CardHeader className="py-3">
@@ -600,6 +734,7 @@ export default function RotasPage() {
                         setSelectedId(route.id);
                         setSelectedPointId(null);
                         setSelectedVehicleKey(route.id);
+                        setLiveSpeedKmh(route.currentSpeedKmh ?? null);
                       }}
                       className={`w-full rounded-lg border p-3 text-left transition ${
                         selected?.id === route.id ? "border-primary bg-primary/5" : "hover:bg-muted/50"
@@ -610,20 +745,27 @@ export default function RotasPage() {
                           <p className="font-mono font-bold">{route.caminhao.placa}</p>
                           <p className="text-sm">{route.motorista?.nome ?? "Motorista não informado"}</p>
                         </div>
-                        <Badge
-                          variant={
-                            route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000
-                              ? "success"
-                              : "secondary"
-                          }
-                        >
-                          {route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000
-                            ? "Online"
-                            : "Aguardando GPS"}
-                        </Badge>
+                        <div className="flex flex-col items-end gap-1">
+                          <Badge
+                            variant={
+                              route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000
+                                ? "success"
+                                : "secondary"
+                            }
+                          >
+                            {route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000
+                              ? "Online"
+                              : "Aguardando GPS"}
+                          </Badge>
+                          {route.currentSpeedKmh != null && (
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              {formatSpeed(route.currentSpeedKmh)}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {route.pontos.length} clientes · última posição: {formatUpdated(route.locationUpdatedAt)}
+                        {route.pontos.length} clientes · {formatUpdated(route.locationUpdatedAt)}
                       </p>
                     </button>
                   ))
@@ -635,9 +777,7 @@ export default function RotasPage() {
           {selected && (
             <Card>
               <CardHeader className="py-3">
-                <CardTitle className="text-base">
-                  {selected.caminhao.placa} · clientes da rota
-                </CardTitle>
+                <CardTitle className="text-base">{selected.caminhao.placa} · clientes da rota</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="rounded-lg bg-muted/40 p-3 text-sm">
@@ -755,7 +895,7 @@ export default function RotasPage() {
                             size="sm"
                             variant="outline"
                             disabled={busy || selected.pontos[0]?.id === selectedPoint.id}
-                            onClick={() => void patchPoint(selectedPoint.id, { action: "mover", direcao: -1 }, "Ordem atualizada.")}
+                            onClick={() => void patchPoint(selectedPoint.id, { action: "mover", direcao: -1 })}
                           >
                             <ArrowUp className="mr-1 h-3.5 w-3.5" />
                             Subir
@@ -765,7 +905,7 @@ export default function RotasPage() {
                             size="sm"
                             variant="outline"
                             disabled={busy || selected.pontos[selected.pontos.length - 1]?.id === selectedPoint.id}
-                            onClick={() => void patchPoint(selectedPoint.id, { action: "mover", direcao: 1 }, "Ordem atualizada.")}
+                            onClick={() => void patchPoint(selectedPoint.id, { action: "mover", direcao: 1 })}
                           >
                             <ArrowDown className="mr-1 h-3.5 w-3.5" />
                             Descer
@@ -793,13 +933,7 @@ export default function RotasPage() {
                               size="sm"
                               disabled={busy || newLocation.trim().length < 5}
                               onClick={async () => {
-                                if (
-                                  await patchPoint(
-                                    selectedPoint.id,
-                                    { action: "localizacao", mapaUrl: newLocation.trim() },
-                                    "Localização atualizada."
-                                  )
-                                )
+                                if (await patchPoint(selectedPoint.id, { action: "localizacao", mapaUrl: newLocation.trim() }))
                                   setNewLocation(null);
                               }}
                             >
@@ -810,10 +944,10 @@ export default function RotasPage() {
                       </div>
                     )}
 
-                    {selectedPoint.status === "EM_ANDAMENTO" && (
+                    {selectedPoint.status === "EM_ANDAMENTO" && selectedPoint.rotaEtaMin != null && (
                       <p className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
                         <Clock3 className="h-3.5 w-3.5" />
-                        Tempo estimado: {selectedPoint.rotaEtaMin != null ? `${selectedPoint.rotaEtaMin} min` : "calculando…"}
+                        {selectedPoint.rotaEtaMin} min
                       </p>
                     )}
                   </div>

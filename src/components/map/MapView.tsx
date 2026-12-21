@@ -20,43 +20,51 @@ function makeNumberedIcon(n: number, color = "#2563eb", etaMin?: number | null) 
       ? `<div style="position:absolute;left:50%;transform:translateX(-50%);top:-18px;background:#0f172a;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35)">${etaMin} min</div>`
       : "";
   return L.divIcon({
-    className: "",
+    className: "lb-numbered-marker",
     html: `<div style="position:relative;width:28px;height:28px">${eta}<div style="background:${color};color:#fff;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">${n}</div></div>`,
     iconSize: [28, 28],
     iconAnchor: [14, 14],
   });
 }
 
-/** Caminhão visto de cima (vetor) + placa */
+/** Caminhão visto de cima (vetorial) + placa — className limpa fundo branco do Leaflet */
 function makeTruckIcon(plate: string, online = true, headingDeg?: number | null) {
   const ring = online ? "#22c55e" : "#94a3b8";
+  const body = online ? "#0f172a" : "#64748b";
   const safe = (plate || "—").slice(0, 8).toUpperCase();
   const rot = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
   return L.divIcon({
-    className: "",
+    className: "lb-truck-marker",
     html: `
-      <div style="display:flex;flex-direction:column;align-items:center;filter:drop-shadow(0 2px 5px rgba(0,0,0,.4))">
-        <div style="width:48px;height:48px;display:flex;align-items:center;justify-content:center;transform:rotate(${rot}deg)">
-          <svg width="40" height="40" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-            <ellipse cx="32" cy="58" rx="14" ry="3" fill="rgba(0,0,0,.25)"/>
-            <rect x="18" y="6" width="28" height="40" rx="6" fill="#0f172a" stroke="${ring}" stroke-width="2.5"/>
-            <rect x="20" y="6" width="24" height="14" rx="4" fill="#1e293b"/>
-            <rect x="23" y="9" width="18" height="7" rx="2" fill="#38bdf8" opacity="0.9"/>
-            <rect x="20" y="22" width="24" height="22" rx="2" fill="#334155"/>
-            <line x1="32" y1="24" x2="32" y2="42" stroke="#475569" stroke-width="1.5"/>
-            <line x1="22" y1="33" x2="42" y2="33" stroke="#475569" stroke-width="1"/>
-            <rect x="14" y="12" width="5" height="10" rx="2" fill="#111827"/>
-            <rect x="45" y="12" width="5" height="10" rx="2" fill="#111827"/>
-            <rect x="14" y="34" width="5" height="10" rx="2" fill="#111827"/>
-            <rect x="45" y="34" width="5" height="10" rx="2" fill="#111827"/>
-            <path d="M32 4 L36 10 L28 10 Z" fill="#22c55e"/>
+      <div style="display:flex;flex-direction:column;align-items:center;pointer-events:none;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))">
+        <div style="width:52px;height:52px;display:flex;align-items:center;justify-content:center;transform:rotate(${rot}deg)">
+          <svg width="48" height="48" viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <!-- sombra -->
+            <ellipse cx="40" cy="74" rx="18" ry="4" fill="rgba(0,0,0,.28)"/>
+            <!-- carroceria (vista superior) -->
+            <rect x="22" y="8" width="36" height="56" rx="8" fill="${body}" stroke="${ring}" stroke-width="3"/>
+            <!-- cabine -->
+            <rect x="25" y="8" width="30" height="18" rx="5" fill="#1e293b"/>
+            <!-- para-brisa -->
+            <rect x="29" y="12" width="22" height="9" rx="2.5" fill="#38bdf8"/>
+            <!-- baú -->
+            <rect x="26" y="30" width="28" height="28" rx="3" fill="#334155"/>
+            <line x1="40" y1="32" x2="40" y2="56" stroke="#64748b" stroke-width="2"/>
+            <line x1="28" y1="43" x2="52" y2="43" stroke="#64748b" stroke-width="1.5"/>
+            <!-- rodas laterais -->
+            <rect x="16" y="16" width="7" height="14" rx="2.5" fill="#0b1220"/>
+            <rect x="57" y="16" width="7" height="14" rx="2.5" fill="#0b1220"/>
+            <rect x="16" y="44" width="7" height="14" rx="2.5" fill="#0b1220"/>
+            <rect x="57" y="44" width="7" height="14" rx="2.5" fill="#0b1220"/>
+            <!-- seta de direção -->
+            <path d="M40 2 L47 12 L33 12 Z" fill="${ring}"/>
           </svg>
         </div>
-        <div style="margin-top:-2px;background:#111827;color:#fff;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 6px;border-radius:6px;border:1px solid #fff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap">${safe}</div>
+        <div style="margin-top:-4px;background:#0f172a;color:#fff;font-size:11px;font-weight:800;letter-spacing:.05em;padding:3px 8px;border-radius:7px;border:2px solid #fff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;line-height:1.1">${safe}</div>
       </div>
     `,
-    iconSize: [56, 64],
-    iconAnchor: [28, 40],
+    iconSize: [64, 72],
+    iconAnchor: [32, 44],
   });
 }
 
@@ -87,22 +95,22 @@ function FollowVehicle({
   vehicle,
   enabled,
   zoom,
+  focusToken,
 }: {
   vehicle: MapVehicle | null;
   enabled: boolean;
   zoom: number;
+  focusToken?: number;
 }) {
   const map = useMap();
   const last = useRef<string>("");
   useEffect(() => {
     if (!enabled || !vehicle) return;
-    const sig = `${vehicle.lat.toFixed(5)},${vehicle.lng.toFixed(5)}`;
+    const sig = `${vehicle.lat.toFixed(5)},${vehicle.lng.toFixed(5)}|${focusToken ?? 0}`;
     if (sig === last.current) return;
     last.current = sig;
-    const currentZoom = map.getZoom();
-    map.panTo([vehicle.lat, vehicle.lng], { animate: true, duration: 0.55 });
-    if (currentZoom < zoom - 0.4) map.setZoom(Math.max(currentZoom, zoom), { animate: true });
-  }, [map, enabled, vehicle?.lat, vehicle?.lng, zoom, vehicle]);
+    map.setView([vehicle.lat, vehicle.lng], Math.max(map.getZoom(), zoom), { animate: true });
+  }, [map, enabled, vehicle?.lat, vehicle?.lng, zoom, vehicle, focusToken]);
   return null;
 }
 
@@ -188,15 +196,13 @@ function TruckMarker({
       eventHandlers={{ click: () => onClick?.() }}
     >
       <Popup>
-        <div style={{ minWidth: 150 }}>
-          <strong style={{ fontFamily: "ui-monospace, monospace" }}>{vehicle.label}</strong>
-          {vehicle.subtitle ? <div style={{ fontSize: 12 }}>{vehicle.subtitle}</div> : null}
-          {vehicle.speedKmh != null ? (
-            <div style={{ fontSize: 12, marginTop: 4 }}>
-              <strong>{Math.round(vehicle.speedKmh)} km/h</strong>
-            </div>
-          ) : null}
-          {vehicle.street ? <div style={{ fontSize: 11, color: "#64748b" }}>{vehicle.street}</div> : null}
+        <div style={{ minWidth: 160 }}>
+          <strong style={{ fontFamily: "ui-monospace, monospace", fontSize: 14 }}>{vehicle.label}</strong>
+          {vehicle.subtitle ? <div style={{ fontSize: 12, marginTop: 2 }}>{vehicle.subtitle}</div> : null}
+          <div style={{ fontSize: 13, marginTop: 6, fontWeight: 700 }}>
+            {vehicle.speedKmh != null ? `${Math.round(vehicle.speedKmh)} km/h` : "Velocidade: —"}
+          </div>
+          {vehicle.street ? <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{vehicle.street}</div> : null}
         </div>
       </Popup>
     </Marker>
@@ -224,6 +230,7 @@ type Props = {
   navigationMode?: boolean;
   followVehicleKey?: string | null;
   followZoom?: number;
+  focusToken?: number;
   onPointDrag?: (key: string, lat: number, lng: number) => void;
   onMapClick?: (lat: number, lng: number) => void;
   onPointClick?: (point: MapPoint) => void;
@@ -242,6 +249,7 @@ export default function MapView({
   navigationMode = false,
   followVehicleKey = null,
   followZoom = 17,
+  focusToken = 0,
   onPointDrag,
   onMapClick,
   onPointClick,
@@ -277,90 +285,108 @@ export default function MapView({
   }, [previewGeometry]);
 
   return (
-    <MapContainer
-      center={center}
-      zoom={navigationMode ? followZoom : 5}
-      scrollWheelZoom
-      zoomControl
-      style={{ height, width: "100%", background: "#e2e8f0" }}
-    >
-      <MapClickHandler enabled={editable} onMapClick={onMapClick} />
-      <TileLayer
-        maxZoom={19}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
-
-      {!navigationMode && previewGeometry.length > 1 && (
-        <Polyline key={previewKeyMemo} positions={previewGeometry} pathOptions={{ color: "#94a3b8", weight: 3, opacity: 0.4, dashArray: "6 8" }} />
-      )}
-      {routeGeometry.length > 1 && (
-        <Polyline key={routeKey} positions={routeGeometry} pathOptions={{ color: "#2563eb", weight: navigationMode ? 6 : 5, opacity: 0.9 }} />
-      )}
-
-      {vehicles.map((vehicle) => (
-        <TruckMarker
-          key={`vehicle-${vehicle.key}`}
-          vehicle={vehicle}
-          selected={vehicle.key === followVehicleKey}
-          onClick={() => onVehicleClick?.(vehicle)}
+    <>
+      <style>{`
+        .lb-truck-marker, .lb-numbered-marker {
+          background: transparent !important;
+          border: none !important;
+        }
+        .leaflet-div-icon.lb-truck-marker,
+        .leaflet-div-icon.lb-numbered-marker {
+          background: transparent !important;
+          border: none !important;
+        }
+      `}</style>
+      <MapContainer
+        center={center}
+        zoom={navigationMode ? followZoom : 5}
+        scrollWheelZoom
+        zoomControl
+        style={{ height, width: "100%", background: "#e2e8f0" }}
+      >
+        <MapClickHandler enabled={editable} onMapClick={onMapClick} />
+        <TileLayer
+          maxZoom={19}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
-      ))}
 
-      {followVehicle && navigationMode && (
-        <CircleMarker
-          center={[followVehicle.lat, followVehicle.lng]}
-          radius={16}
-          pathOptions={{ color: "#22c55e", fillColor: "#22c55e", fillOpacity: 0.1, weight: 1 }}
+        {!navigationMode && previewGeometry.length > 1 && (
+          <Polyline key={previewKeyMemo} positions={previewGeometry} pathOptions={{ color: "#94a3b8", weight: 3, opacity: 0.4, dashArray: "6 8" }} />
+        )}
+        {routeGeometry.length > 1 && (
+          <Polyline key={routeKey} positions={routeGeometry} pathOptions={{ color: "#2563eb", weight: navigationMode ? 6 : 5, opacity: 0.9 }} />
+        )}
+
+        {vehicles.map((vehicle) => (
+          <TruckMarker
+            key={`vehicle-${vehicle.key}`}
+            vehicle={vehicle}
+            selected={vehicle.key === followVehicleKey}
+            onClick={() => onVehicleClick?.(vehicle)}
+          />
+        ))}
+
+        {followVehicle && navigationMode && (
+          <CircleMarker
+            center={[followVehicle.lat, followVehicle.lng]}
+            radius={16}
+            pathOptions={{ color: "#22c55e", fillColor: "#22c55e", fillOpacity: 0.1, weight: 1 }}
+          />
+        )}
+
+        {points.map((p, i) => (
+          <Marker
+            key={p.key ?? `pt-${i}`}
+            position={[p.lat, p.lng]}
+            draggable={editable && Boolean(p.key)}
+            eventHandlers={{
+              click: () => onPointClick?.(p),
+              dragend: (event) => {
+                if (!p.key || !onPointDrag) return;
+                const position = event.target.getLatLng();
+                onPointDrag(p.key, position.lat, position.lng);
+              },
+            }}
+            icon={makeNumberedIcon(
+              p.ordem ?? i + 1,
+              p.status === "CONCLUIDA" || p.concluido ? "#16a34a" : p.status === "CANCELADA" ? "#6b7280" : p.status === "EM_ANDAMENTO" ? "#f59e0b" : "#2563eb",
+              p.status === "EM_ANDAMENTO" || p.status === "PENDENTE" ? p.etaMin : null
+            )}
+          >
+            <Popup>
+              <strong>{p.label || `Parada ${i + 1}`}</strong>
+              <div className="text-xs">{p.status || "Pendente"}</div>
+              {p.etaMin != null && p.status !== "CONCLUIDA" ? <div className="text-xs">ETA: {p.etaMin} min</div> : null}
+            </Popup>
+          </Marker>
+        ))}
+
+        {favoritePoints.map((favorito, i) => (
+          <Marker
+            key={`favorito-${favorito.key ?? i}`}
+            position={[favorito.lat, favorito.lng]}
+            icon={L.divIcon({
+              className: "lb-numbered-marker",
+              html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>',
+              iconSize: [32, 32],
+              iconAnchor: [16, 16],
+            })}
+          >
+            <Popup>
+              <strong>★ {favorito.label || "Endereço favorito"}</strong>
+            </Popup>
+          </Marker>
+        ))}
+
+        <FollowVehicle
+          vehicle={followVehicle}
+          enabled={Boolean((navigationMode || focusToken > 0) && followVehicle)}
+          zoom={followZoom}
+          focusToken={focusToken}
         />
-      )}
-
-      {points.map((p, i) => (
-        <Marker
-          key={p.key ?? `pt-${i}`}
-          position={[p.lat, p.lng]}
-          draggable={editable && Boolean(p.key)}
-          eventHandlers={{
-            click: () => onPointClick?.(p),
-            dragend: (event) => {
-              if (!p.key || !onPointDrag) return;
-              const position = event.target.getLatLng();
-              onPointDrag(p.key, position.lat, position.lng);
-            },
-          }}
-          icon={makeNumberedIcon(
-            p.ordem ?? i + 1,
-            p.status === "CONCLUIDA" || p.concluido ? "#16a34a" : p.status === "CANCELADA" ? "#6b7280" : p.status === "EM_ANDAMENTO" ? "#f59e0b" : "#2563eb",
-            p.status === "EM_ANDAMENTO" || p.status === "PENDENTE" ? p.etaMin : null
-          )}
-        >
-          <Popup>
-            <strong>{p.label || `Parada ${i + 1}`}</strong>
-            <div className="text-xs">{p.status || "Pendente"}</div>
-            {p.etaMin != null && p.status !== "CONCLUIDA" ? <div className="text-xs">ETA: {p.etaMin} min</div> : null}
-          </Popup>
-        </Marker>
-      ))}
-
-      {favoritePoints.map((favorito, i) => (
-        <Marker
-          key={`favorito-${favorito.key ?? i}`}
-          position={[favorito.lat, favorito.lng]}
-          icon={L.divIcon({
-            className: "",
-            html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>',
-            iconSize: [32, 32],
-            iconAnchor: [16, 16],
-          })}
-        >
-          <Popup>
-            <strong>★ {favorito.label || "Endereço favorito"}</strong>
-          </Popup>
-        </Marker>
-      ))}
-
-      <FollowVehicle vehicle={followVehicle} enabled={Boolean(navigationMode && followVehicle)} zoom={followZoom} />
-      <FitBoundsOnce points={points} geometry={routeGeometry} vehicles={vehicles} fitKey={fitKey} disabled={navigationMode} />
-    </MapContainer>
+        <FitBoundsOnce points={points} geometry={routeGeometry} vehicles={vehicles} fitKey={fitKey} disabled={navigationMode || focusToken > 0} />
+      </MapContainer>
+    </>
   );
 }

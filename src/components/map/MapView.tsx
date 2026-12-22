@@ -28,8 +28,8 @@ function makeNumberedIcon(n: number, color = "#2563eb", etaMin?: number | null) 
   });
 }
 
-/** CaminhÃ£o visto de cima (vetorial) + placa â€” className limpa fundo branco do Leaflet */
-function makeTruckIcon(plate: string, online = true, headingDeg?: number | null) {
+/** Caminhão visto de cima (vetorial) + placa — className limpa fundo branco do Leaflet */
+function makeTruckIcon(plate: string, online = true, headingDeg?: number | null, scale = 1) {
   const safe = (plate || "—").slice(0, 8).toUpperCase();
   const rotation = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
   const opacity = online ? "1" : ".65";
@@ -168,8 +168,25 @@ function FollowVehicle({
       }
     };
 
-    const pauseFollowing = () => {
+    const activeInteractions = new Set<string>();
+
+    const beginInteraction = (kind: string) => (
+      event: L.LeafletEvent & { originalEvent?: Event }
+    ) => {
+      if (!event.originalEvent) return;
+
+      activeInteractions.add(kind);
       paused.current = true;
+
+      if (resumeTimer.current !== null) {
+        window.clearTimeout(resumeTimer.current);
+        resumeTimer.current = null;
+      }
+    };
+
+    const finishInteraction = (kind: string) => () => {
+      if (!activeInteractions.delete(kind)) return;
+      if (activeInteractions.size > 0) return;
 
       if (resumeTimer.current !== null) {
         window.clearTimeout(resumeTimer.current);
@@ -182,22 +199,30 @@ function FollowVehicle({
       }, 3000);
     };
 
-    // Só pausa quando o evento vem de uma interação física do usuário.
-    // Mudanças de orientação feitas pelo GPS não interrompem o acompanhamento.
-    const pauseOnUserInteraction = (
-      event: L.LeafletEvent & { originalEvent?: Event }
-    ) => {
-      if (event.originalEvent) pauseFollowing();
-    };
+    const onDragStart = beginInteraction("drag");
+    const onZoomStart = beginInteraction("zoom");
+    const onRotateStart = beginInteraction("rotate");
 
-    map.on("dragstart", pauseOnUserInteraction);
-    map.on("zoomstart", pauseOnUserInteraction);
-    map.on("rotatestart", pauseOnUserInteraction);
+    const onDragEnd = finishInteraction("drag");
+    const onZoomEnd = finishInteraction("zoom");
+    const onRotateEnd = finishInteraction("rotate");
+
+    map.on("dragstart", onDragStart);
+    map.on("zoomstart", onZoomStart);
+    map.on("rotatestart", onRotateStart);
+
+    map.on("dragend", onDragEnd);
+    map.on("zoomend", onZoomEnd);
+    map.on("rotateend", onRotateEnd);
 
     return () => {
-      map.off("dragstart", pauseOnUserInteraction);
-      map.off("zoomstart", pauseOnUserInteraction);
-      map.off("rotatestart", pauseOnUserInteraction);
+      map.off("dragstart", onDragStart);
+      map.off("zoomstart", onZoomStart);
+      map.off("rotatestart", onRotateStart);
+
+      map.off("dragend", onDragEnd);
+      map.off("zoomend", onZoomEnd);
+      map.off("rotateend", onRotateEnd);
 
       if (resumeTimer.current !== null) {
         window.clearTimeout(resumeTimer.current);
@@ -304,10 +329,32 @@ function TruckMarker({
   navigationMode: boolean;
 }) {
   const marker = useRef<L.Marker>(null);
+  const map = useMap();
+  const [mapZoom, setMapZoom] = useState(map.getZoom());
   const [initial] = useState<[number, number]>([vehicle.lat, vehicle.lng]);
+
+  useEffect(() => {
+    const updateZoom = () => setMapZoom(map.getZoom());
+    map.on("zoomend", updateZoom);
+    updateZoom();
+    return () => {
+      map.off("zoomend", updateZoom);
+    };
+  }, [map]);
+
+  const markerScale = Math.max(
+    0.42,
+    Math.min(1, Math.pow(2, (mapZoom - 18) * 0.5))
+  );
+
   const icon = useMemo(
-    () => makeTruckIcon(vehicle.label, vehicle.online !== false, navigationMode ? null : vehicle.heading),
-    [vehicle.label, vehicle.online, vehicle.heading, navigationMode]
+    () => makeTruckIcon(
+      vehicle.label,
+      vehicle.online !== false,
+      navigationMode ? null : vehicle.heading,
+      markerScale
+    ),
+    [vehicle.label, vehicle.online, vehicle.heading, navigationMode, markerScale]
   );
 
   useEffect(() => {
@@ -347,7 +394,7 @@ function TruckMarker({
           <strong style={{ fontFamily: "ui-monospace, monospace", fontSize: 14 }}>{vehicle.label}</strong>
           {vehicle.subtitle ? <div style={{ fontSize: 12, marginTop: 2 }}>{vehicle.subtitle}</div> : null}
           <div style={{ fontSize: 13, marginTop: 6, fontWeight: 700 }}>
-            {vehicle.speedKmh != null ? `${Math.round(vehicle.speedKmh)} km/h` : "Velocidade: â€”"}
+            {vehicle.speedKmh != null ? `${Math.round(vehicle.speedKmh)} km/h` : "Velocidade: —"}
           </div>
           {vehicle.street ? <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{vehicle.street}</div> : null}
         </div>
@@ -553,7 +600,7 @@ export default function MapView({
             })}
           >
             <Popup>
-              <strong>â˜… {favorito.label || "EndereÃ§o favorito"}</strong>
+              <strong>â˜… {favorito.label || "Endereço favorito"}</strong>
             </Popup>
           </Marker>
         ))}

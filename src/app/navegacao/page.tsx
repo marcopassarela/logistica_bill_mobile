@@ -178,7 +178,74 @@ function NavegacaoInner() {
     if (itemId) return route.pontos.find((p) => p.id === itemId && p.status !== "CANCELADA" && p.status !== "CONCLUIDA") ?? null;
     return route.pontos.find((p) => p.status === "EM_ANDAMENTO") ?? route.pontos.find((p) => p.status !== "CONCLUIDA" && p.status !== "CANCELADA") ?? null;
   }, [route, itemId]);
+  // Mantém a tela ligada enquanto existir um destino de navegação ativo.
+  useEffect(() => {
+    if (!route || !selectedPoint) return;
 
+    let active = true;
+    let requesting = false;
+    let sentinel: { release: () => Promise<void> } | null = null;
+
+    const acquireWakeLock = async () => {
+      if (
+        !active ||
+        requesting ||
+        sentinel ||
+        document.visibilityState !== "visible"
+      ) return;
+
+      const nav = navigator as Navigator & {
+        wakeLock?: {
+          request: (type: "screen") => Promise<{
+            release: () => Promise<void>;
+          }>;
+        };
+      };
+
+      if (!nav.wakeLock) return;
+
+      requesting = true;
+
+      try {
+        const lock = await nav.wakeLock.request("screen");
+
+        if (!active || document.visibilityState !== "visible") {
+          await lock.release();
+          return;
+        }
+
+        sentinel = lock;
+      } catch {
+        // Navegador sem suporte ou permissão indisponível.
+      } finally {
+        requesting = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void acquireWakeLock();
+      } else if (sentinel) {
+        const current = sentinel;
+        sentinel = null;
+        void current.release();
+      }
+    };
+
+    void acquireWakeLock();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+
+      if (sentinel) {
+        const current = sentinel;
+        sentinel = null;
+        void current.release();
+      }
+    };
+  }, [route?.id, selectedPoint?.id]);
   const points: MapPoint[] = useMemo(() => {
     if (!route) return [];
     return route.pontos

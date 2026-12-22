@@ -70,11 +70,11 @@ type MonitoredRoute = {
 function formatUpdated(value: string | null) {
   return value
     ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value))
-    : "Ainda nÃ£o compartilhada";
+    : "Ainda não compartilhada";
 }
 
 function formatSpeed(kmh: number | null | undefined) {
-  if (kmh == null || Number.isNaN(kmh)) return "â€”";
+  if (kmh == null || Number.isNaN(kmh)) return "—";
   return `${Math.max(0, Math.round(kmh))} km/h`;
 }
 
@@ -109,7 +109,7 @@ async function reverseStreet(lat: number, lng: number): Promise<string | null> {
     };
     const road = data.address?.road || data.address?.pedestrian || data.name;
     const area = data.address?.suburb || data.address?.neighbourhood;
-    if (road && area) return `${road} Â· ${area}`;
+    if (road && area) return `${road} · ${area}`;
     if (road) return road;
     return data.display_name?.split(",").slice(0, 2).join(", ") ?? null;
   } catch {
@@ -149,7 +149,7 @@ export default function RotasPage() {
   const lastStreetAt = useRef(0);
   const lastStreetPos = useRef<{ lat: number; lng: number } | null>(null);
 
-  // Motorista = qualquer usuÃ¡rio que nÃ£o seja ADMIN (nÃ£o depende de funcionarioId)
+  // Motorista = qualquer usuário que não seja ADMIN (não depende de funcionarioId)
   const isAdmin = role === "ADMIN";
   const isDriver = role !== "ADMIN";
 
@@ -175,7 +175,7 @@ export default function RotasPage() {
     };
   }, []);
 
-  // Trava scroll do body no modo navegaÃ§Ã£o (estilo Waze / Google Maps)
+  // Trava scroll do body no modo navegação (estilo Waze / Google Maps)
   useEffect(() => {
     if (!navigationMode) return;
     const prevOverflow = document.body.style.overflow;
@@ -212,7 +212,7 @@ export default function RotasPage() {
       const carregamentoId = params.get("carregamentoId");
       const query = carregamentoId ? `&carregamentoId=${encodeURIComponent(carregamentoId)}` : "";
       const response = await fetch(`/api/rotas?monitoramento=true${query}`, { cache: "no-store" });
-      if (!response.ok) throw new Error("NÃ£o foi possÃ­vel carregar o monitoramento.");
+      if (!response.ok) throw new Error("Não foi possível carregar o monitoramento.");
       const data = (await response.json()) as MonitoredRoute[];
 
       if (soft) {
@@ -233,7 +233,7 @@ export default function RotasPage() {
               activeItemId: next.activeItemId,
             };
           });
-          // inclui rotas novas (ex.: ainda com GPS apÃ³s finalizar)
+          // inclui rotas novas (ex.: ainda com GPS após finalizar)
           for (const item of data) {
             if (!merged.some((m) => m.id === item.id)) merged.push(item);
           }
@@ -312,7 +312,7 @@ export default function RotasPage() {
                 key: point.id,
                 ordem: index + 1,
                 etaMin: point.rotaEtaMin,
-                label: `${index + 1}. ${point.nome}${point.endereco ? ` â€” ${point.endereco}` : ""}`,
+                label: `${index + 1}. ${point.nome}${point.endereco ? ` — ${point.endereco}` : ""}`,
               }
             : null;
         })
@@ -535,11 +535,11 @@ export default function RotasPage() {
       }
     }
   }
-  // GPS do motorista: continua enquanto a pÃ¡gina estiver aberta, mesmo apÃ³s concluir/cancelar todas
+  // GPS do motorista: continua enquanto a página estiver aberta, mesmo após concluir/cancelar todas
   useEffect(() => {
     if (!isDriver) return;
     if (!navigator.geolocation) {
-      setError("Este dispositivo nÃ£o oferece geolocalizaÃ§Ã£o.");
+      setError("Este dispositivo não oferece geolocalização.");
       return;
     }
     if (watchId.current != null) {
@@ -550,7 +550,7 @@ export default function RotasPage() {
       (position) => void updateLocation(position),
       () => {
         setSharing(false);
-        setError("Permita o acesso Ã  localizaÃ§Ã£o para acompanhar o caminhÃ£o em tempo real.");
+        setError("Permita o acesso à localização para acompanhar o caminhão em tempo real.");
       },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
     );
@@ -640,7 +640,7 @@ export default function RotasPage() {
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(data?.error || "NÃ£o foi possÃ­vel atualizar a parada.");
+        setError(data?.error || "Não foi possível atualizar a parada.");
         return false;
       }
       setResolved((old) => {
@@ -652,7 +652,7 @@ export default function RotasPage() {
       await load(false);
       return true;
     } catch {
-      setError("Sem conexÃ£o. Tente novamente.");
+      setError("Sem conexão. Tente novamente.");
       return false;
     } finally {
       setBusy(false);
@@ -662,7 +662,7 @@ export default function RotasPage() {
   async function actionPoint(action: "iniciar" | "cancelar" | "concluir") {
     if (!selected || !selectedPoint) return;
 
-    // NavegaÃ§Ã£o em rota dedicada /navegacao (tela 100% real, fora do layout do dashboard)
+    // Navegação em rota dedicada /navegacao (tela 100% real, fora do layout do dashboard)
     if (action === "iniciar") {
       let etaMin: number | null = null;
       try {
@@ -674,7 +674,7 @@ export default function RotasPage() {
       } catch {
         etaMin = null;
       }
-      // marca parada e jÃ¡ abre a tela cheia nativa
+      // marca parada e já abre a tela cheia nativa
       void patchPoint(selectedPoint.id, { action, etaMin });
       router.push(`/navegacao?rotaId=${encodeURIComponent(selected.id)}&itemId=${encodeURIComponent(selectedPoint.id)}`);
       return;
@@ -707,7 +707,7 @@ export default function RotasPage() {
 
   function focusTruck() {
     if (!selected) return;
-    // Motorista: abre navegaÃ§Ã£o real em tela cheia
+    // Motorista: abre navegação real em tela cheia
     if (isDriver) {
       const active = selected.pontos.find((p) => p.status === "EM_ANDAMENTO") ?? selected.pontos[0];
       const q = active ? `&itemId=${encodeURIComponent(active.id)}` : "";
@@ -748,7 +748,7 @@ export default function RotasPage() {
     onVehicleClick,
   };
 
-  // Overlay nativo: 100vw x 100dvh, portal no body â€” estilo Google Maps / Waze
+  // Overlay nativo: 100vw x 100dvh, portal no body — estilo Google Maps / Waze
   const fullscreenOverlay =
     portalReady && navigationMode
       ? createPortal(
@@ -802,7 +802,7 @@ export default function RotasPage() {
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontFamily: "ui-monospace, monospace", fontWeight: 800, fontSize: 14 }}>
                   <Truck className="h-4 w-4" style={{ color: "#38bdf8" }} />
-                  {selected?.caminhao.placa ?? "â€”"}
+                  {selected?.caminhao.placa ?? "—"}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, fontSize: 12, color: "#cbd5e1" }}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#fff", fontSize: 15 }}>
@@ -820,7 +820,7 @@ export default function RotasPage() {
               <button
                 type="button"
                 onClick={() => setNavigationMode(false)}
-                aria-label="Fechar navegaÃ§Ã£o"
+                aria-label="Fechar navegação"
                 style={{
                   pointerEvents: "auto",
                   width: 44,
@@ -840,7 +840,7 @@ export default function RotasPage() {
               </button>
             </div>
 
-            {/* MAPA â€” ocupa 100% da tela */}
+            {/* MAPA — ocupa 100% da tela */}
             <div style={{ flex: 1, minHeight: 0, width: "100%", height: "100%", position: "relative" }}>
               <div style={{ position: "absolute", inset: 0 }}>
                 <MapView key={`nav-${focusToken}`} {...mapProps} height="100%" />
@@ -915,7 +915,7 @@ export default function RotasPage() {
           <h1 className="text-2xl font-bold tracking-tight">Rotas</h1>
           <p className="text-muted-foreground">
             {isDriver
-              ? "Conduza as entregas com foco no seu caminhÃ£o e no prÃ³ximo cliente."
+              ? "Conduza as entregas com foco no seu caminhão e no próximo cliente."
               : "Monitore a frota em tempo real e acompanhe cada entrega."}
           </p>
         </div>
@@ -923,7 +923,7 @@ export default function RotasPage() {
           {selected && (
             <Button type="button" variant={navigationMode ? "default" : "outline"} size="sm" onClick={focusTruck}>
               <Navigation className="mr-2 h-4 w-4" />
-              Focar no caminhÃ£o
+              Focar no caminhão
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={() => void load(false)} disabled={refreshing}>
@@ -937,12 +937,12 @@ export default function RotasPage() {
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>
       )}
 
-      {/* Painel de telemetria â€” visÃ­vel no desktop ao clicar no caminhÃ£o */}
+      {/* Painel de telemetria — visível no desktop ao clicar no caminhão */}
       {(selected || selectedVehicleKey) && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
           <div className="flex items-center gap-2 font-mono font-bold">
             <Truck className="h-4 w-4 text-primary" />
-            {displayPlate ?? "â€”"}
+            {displayPlate ?? "—"}
           </div>
           <div className="flex items-center gap-1.5">
             <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
@@ -985,7 +985,7 @@ export default function RotasPage() {
           <CardContent className="h-[480px] p-0 sm:h-[640px]">
             {navigationMode ? (
               <div className="flex h-full items-center justify-center bg-slate-900 text-sm text-slate-300">
-                NavegaÃ§Ã£o em tela cheiaâ€¦
+                Navegação em tela cheia…
               </div>
             ) : (
               <MapView {...mapProps} height="100%" />
@@ -999,7 +999,7 @@ export default function RotasPage() {
               <CardHeader className="py-3">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Truck className="h-4 w-4" />
-                  CaminhÃµes em rota
+                  Caminhões em rota
                   <Badge variant="secondary">{routes.length}</Badge>
                 </CardTitle>
               </CardHeader>
@@ -1026,7 +1026,7 @@ export default function RotasPage() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-mono font-bold">{route.caminhao.placa}</p>
-                          <p className="text-sm">{route.motorista?.nome ?? "Motorista nÃ£o informado"}</p>
+                          <p className="text-sm">{route.motorista?.nome ?? "Motorista não informado"}</p>
                         </div>
                         <div className="flex flex-col items-end gap-1">
                           <Badge
@@ -1046,7 +1046,7 @@ export default function RotasPage() {
                         </div>
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {route.pontos.length} clientes Â· {formatUpdated(route.locationUpdatedAt)}
+                        {route.pontos.length} clientes · {formatUpdated(route.locationUpdatedAt)}
                       </p>
                     </button>
                   ))
@@ -1058,20 +1058,20 @@ export default function RotasPage() {
           {selected && (
             <Card>
               <CardHeader className="py-3">
-                <CardTitle className="text-base">{selected.caminhao.placa} Â· clientes da rota</CardTitle>
+                <CardTitle className="text-base">{selected.caminhao.placa} · clientes da rota</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="rounded-lg bg-muted/40 p-3 text-sm">
                   <p>
-                    <strong>Motorista:</strong> {selected.motorista?.nome ?? "NÃ£o informado"}
+                    <strong>Motorista:</strong> {selected.motorista?.nome ?? "Não informado"}
                   </p>
                   <p>
-                    <strong>Trajeto:</strong> {selected.origem || "Origem nÃ£o informada"} â†’ {selected.destino || "Destino nÃ£o informado"}
+                    <strong>Trajeto:</strong> {selected.origem || "Origem não informada"} → {selected.destino || "Destino não informado"}
                   </p>
                   {isDriver && (
                     <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700">
                       <LocateFixed className="h-3.5 w-3.5" />
-                      {sharing ? "GPS compartilhado (continua apÃ³s concluir)" : "Aguardando permissÃ£o do GPS"}
+                      {sharing ? "GPS compartilhado (continua após concluir)" : "Aguardando permissão do GPS"}
                     </p>
                   )}
                 </div>
@@ -1111,7 +1111,7 @@ export default function RotasPage() {
                               {point.status === "EM_ANDAMENTO"
                                 ? "Em trajeto"
                                 : point.status === "CONCLUIDA"
-                                  ? "ConcluÃ­da"
+                                  ? "Concluída"
                                   : point.status === "CANCELADA"
                                     ? "Cancelada"
                                     : "Pendente"}
@@ -1142,7 +1142,7 @@ export default function RotasPage() {
                           disabled={busy}
                           onClick={() => {
                             if (!selected || !selectedPoint) return;
-                            // Vai direto para a pÃ¡gina de navegaÃ§Ã£o em tela cheia
+                            // Vai direto para a página de navegação em tela cheia
                             void actionPoint("iniciar");
                           }}
                         >

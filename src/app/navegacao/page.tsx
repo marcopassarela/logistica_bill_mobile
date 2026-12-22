@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Clock3, ExternalLink, Gauge, MapPin, Truck, X, XCircle } from "lucide-react";
+import { CheckCircle2, Clock3, ExternalLink, Gauge, LocateFixed, MapPin, Truck, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchDrivingRoute } from "@/lib/routing";
 import type { MapPoint, MapVehicle } from "@/components/map/MapView";
@@ -576,7 +576,7 @@ function NavegacaoInner() {
               routeGeometry={routeGeometry}
               navigationMode
               followVehicleKey={route.id}
-              followZoom={18}
+              followZoom={16}
               focusToken={focusToken}
               invalidateToken={focusToken}
               height="100%"
@@ -587,8 +587,37 @@ function NavegacaoInner() {
             </div>
           )}
         </div>
-      </div>
 
+        {route && (
+          <button
+            type="button"
+            onClick={() => setFocusToken((current) => current + 1)}
+            aria-label="Voltar para minha localização"
+            title="Centralizar no caminhão"
+            style={{
+              position: "absolute",
+              right: 16,
+              bottom: 18,
+              zIndex: 1000,
+              width: 50,
+              height: 50,
+              borderRadius: 999,
+              border: "1px solid rgba(15,23,42,0.12)",
+              background: "#ffffff",
+              color: "#0f172a",
+              boxShadow: "0 3px 12px rgba(0,0,0,0.3)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              pointerEvents: "auto",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <LocateFixed size={24} strokeWidth={2.5} />
+          </button>
+        )}
+      </div>
       {/* Barra inferior */}
       {selectedPoint && (
         <div

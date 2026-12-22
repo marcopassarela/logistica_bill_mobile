@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents, CircleMarker } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import "@tomickigrzegorz/leaflet-rotate";
@@ -28,8 +28,8 @@ function makeNumberedIcon(n: number, color = "#2563eb", etaMin?: number | null) 
   });
 }
 
-/** Caminhão visto de cima (vetorial) + placa — className limpa fundo branco do Leaflet */
-function makeTruckIcon(plate: string, online = true, headingDeg?: number | null, scale = 1) {
+/** Seta de localização pequena, com tamanho fixo em qualquer nível de zoom. */
+function makeTruckIcon(plate: string, online = true, headingDeg?: number | null) {
   const safe = (plate || "—").slice(0, 8).toUpperCase();
   const rotation = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
   const opacity = online ? "1" : ".65";
@@ -39,19 +39,18 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null,
     className: "lb-truck-marker",
     html: `
       <div style="
-        width:64px;
-        height:76px;
+        width:42px;
+        height:50px;
         display:flex;
         flex-direction:column;
         align-items:center;
+        justify-content:flex-start;
         pointer-events:none;
-        filter:drop-shadow(0 3px 5px rgba(0,0,0,.4));
-        transform:scale(${scale});
-        transform-origin:center center;
+        filter:drop-shadow(0 2px 3px rgba(0,0,0,.4));
       ">
         <div style="
-          width:54px;
-          height:54px;
+          width:34px;
+          height:34px;
           display:flex;
           align-items:center;
           justify-content:center;
@@ -62,8 +61,8 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null,
             alt=""
             draggable="false"
             style="
-              width:52px;
-              height:52px;
+              width:30px;
+              height:30px;
               object-fit:contain;
               opacity:${opacity};
               filter:${grayscale};
@@ -72,23 +71,23 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null,
           />
         </div>
         <div style="
-          margin-top:-2px;
+          margin-top:-1px;
           background:#0f172a;
           color:#fff;
-          font-size:10px;
+          font-size:8px;
           font-weight:800;
-          letter-spacing:.04em;
-          padding:3px 7px;
-          border-radius:6px;
-          border:2px solid #fff;
+          letter-spacing:.02em;
+          padding:2px 4px;
+          border-radius:4px;
+          border:1px solid #fff;
           font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
           white-space:nowrap;
           line-height:1.1;
         ">${safe}</div>
       </div>
     `,
-    iconSize: [64, 76],
-    iconAnchor: [32, 27],
+    iconSize: [42, 50],
+    iconAnchor: [21, 19],
   });
 }
 export type MapPoint = {
@@ -158,7 +157,7 @@ function FollowVehicle({
 
       map.setView(
         [current.lat, current.lng],
-        Math.max(map.getZoom(), zoom),
+        map.getZoom(),
         { animate: true }
       );
 
@@ -240,7 +239,7 @@ function FollowVehicle({
 
     map.setView(
       [vehicle.lat, vehicle.lng],
-      Math.max(map.getZoom(), zoom),
+      map.getZoom(),
       { animate: true }
     );
 
@@ -331,34 +330,15 @@ function TruckMarker({
   navigationMode: boolean;
 }) {
   const marker = useRef<L.Marker>(null);
-  const map = useMap();
-  const [mapZoom, setMapZoom] = useState(map.getZoom());
   const [initial] = useState<[number, number]>([vehicle.lat, vehicle.lng]);
-
-  useEffect(() => {
-    const updateZoom = () => setMapZoom(map.getZoom());
-    map.on("zoomend", updateZoom);
-    updateZoom();
-    return () => {
-      map.off("zoomend", updateZoom);
-    };
-  }, [map]);
-
-  const markerScale = Math.max(
-    0.42,
-    Math.min(1, Math.pow(2, (mapZoom - 18) * 0.5))
-  );
-
   const icon = useMemo(
     () => makeTruckIcon(
       vehicle.label,
       vehicle.online !== false,
-      navigationMode ? null : vehicle.heading,
-      markerScale
+      navigationMode ? null : vehicle.heading
     ),
-    [vehicle.label, vehicle.online, vehicle.heading, navigationMode, markerScale]
+    [vehicle.label, vehicle.online, vehicle.heading, navigationMode]
   );
-
   useEffect(() => {
     const current = marker.current;
     if (!current) return;
@@ -424,38 +404,6 @@ function MapSizeHandler() {
   }, [map]);
 
   return null;
-}
-function VehicleAccuracyCircle({ center }: { center: [number, number] }) {
-  const map = useMap();
-  const [zoom, setZoom] = useState(map.getZoom());
-
-  useEffect(() => {
-    const update = () => setZoom(map.getZoom());
-    map.on("zoomend", update);
-    update();
-
-    return () => {
-      map.off("zoomend", update);
-    };
-  }, [map]);
-
-  const scale = Math.max(
-    0.12,
-    Math.min(1, Math.pow(2, (zoom - 18) * 0.55))
-  );
-
-  return (
-    <CircleMarker
-      center={center}
-      radius={16 * scale}
-      pathOptions={{
-        color: "#22c55e",
-        fillColor: "#22c55e",
-        fillOpacity: 0.1,
-        weight: Math.max(0.5, scale),
-      }}
-    />
-  );
 }
 function MapClickHandler({ enabled, onMapClick }: { enabled: boolean; onMapClick?: (lat: number, lng: number) => void }) {
   useMapEvents({
@@ -587,11 +535,6 @@ export default function MapView({
           />
         ))}
 
-        {followVehicle && navigationMode && (
-          <VehicleAccuracyCircle
-            center={[followVehicle.lat, followVehicle.lng]}
-          />
-        )}
 
         {points.map((p, i) => (
           <Marker

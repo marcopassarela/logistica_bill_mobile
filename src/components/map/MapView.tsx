@@ -46,6 +46,8 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null,
         align-items:center;
         pointer-events:none;
         filter:drop-shadow(0 3px 5px rgba(0,0,0,.4));
+        transform:scale(${scale});
+        transform-origin:center center;
       ">
         <div style="
           width:54px;
@@ -423,6 +425,38 @@ function MapSizeHandler() {
 
   return null;
 }
+function VehicleAccuracyCircle({ center }: { center: [number, number] }) {
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+
+  useEffect(() => {
+    const update = () => setZoom(map.getZoom());
+    map.on("zoomend", update);
+    update();
+
+    return () => {
+      map.off("zoomend", update);
+    };
+  }, [map]);
+
+  const scale = Math.max(
+    0.12,
+    Math.min(1, Math.pow(2, (zoom - 18) * 0.55))
+  );
+
+  return (
+    <CircleMarker
+      center={center}
+      radius={16 * scale}
+      pathOptions={{
+        color: "#22c55e",
+        fillColor: "#22c55e",
+        fillOpacity: 0.1,
+        weight: Math.max(0.5, scale),
+      }}
+    />
+  );
+}
 function MapClickHandler({ enabled, onMapClick }: { enabled: boolean; onMapClick?: (lat: number, lng: number) => void }) {
   useMapEvents({
     click(event) {
@@ -554,10 +588,8 @@ export default function MapView({
         ))}
 
         {followVehicle && navigationMode && (
-          <CircleMarker
+          <VehicleAccuracyCircle
             center={[followVehicle.lat, followVehicle.lng]}
-            radius={16}
-            pathOptions={{ color: "#22c55e", fillColor: "#22c55e", fillOpacity: 0.1, weight: 1 }}
           />
         )}
 

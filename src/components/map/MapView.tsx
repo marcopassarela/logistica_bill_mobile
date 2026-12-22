@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents, CircleMarker } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
+import "@tomickigrzegorz/leaflet-rotate";
 
 const DefaultIcon = L.icon({
   iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
@@ -27,11 +28,12 @@ function makeNumberedIcon(n: number, color = "#2563eb", etaMin?: number | null) 
   });
 }
 
-/** Caminhão visto de cima (vetorial) + placa — className limpa fundo branco do Leaflet */
+/** CaminhÃ£o visto de cima (vetorial) + placa â€” className limpa fundo branco do Leaflet */
 function makeTruckIcon(plate: string, online = true, headingDeg?: number | null) {
   const safe = (plate || "—").slice(0, 8).toUpperCase();
   const rotation = headingDeg != null && !Number.isNaN(headingDeg) ? headingDeg : 0;
-  const color = online ? "#1687ff" : "#64748b";
+  const opacity = online ? "1" : ".65";
+  const grayscale = online ? "none" : "grayscale(1)";
 
   return L.divIcon({
     className: "lb-truck-marker",
@@ -53,17 +55,19 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null)
           justify-content:center;
           transform:rotate(${rotation}deg);
         ">
-          <svg width="54" height="54" viewBox="0 0 64 64"
-            xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <circle cx="32" cy="32" r="27"
-              fill="${color}" stroke="#ffffff" stroke-width="4"/>
-            <path d="M32 9 L49 43 L32 35 L15 43 Z"
-              fill="#ffffff" stroke="#0b57b7" stroke-width="1.5"
-              stroke-linejoin="round"/>
-            <path d="M32 15 L32 33"
-              stroke="${color}" stroke-width="3"
-              stroke-linecap="round"/>
-          </svg>
+          <img
+            src="/images/seta-de-localizacao.png"
+            alt=""
+            draggable="false"
+            style="
+              width:52px;
+              height:52px;
+              object-fit:contain;
+              opacity:${opacity};
+              filter:${grayscale};
+              display:block;
+            "
+          />
         </div>
         <div style="
           margin-top:-2px;
@@ -85,7 +89,6 @@ function makeTruckIcon(plate: string, online = true, headingDeg?: number | null)
     iconAnchor: [32, 27],
   });
 }
-
 export type MapPoint = {
   key?: string;
   lat: number;
@@ -109,6 +112,14 @@ export type MapVehicle = {
   heading?: number | null;
 };
 
+type RotatableLeafletMap = L.Map & {
+  setHeading?: (
+    heading: number | null,
+    options?: { ease?: number; deadzone?: number }
+  ) => void;
+  stopHeadingUp?: () => void;
+};
+
 function FollowVehicle({
   vehicle,
   enabled,
@@ -121,17 +132,109 @@ function FollowVehicle({
   focusToken?: number;
 }) {
   const map = useMap();
-  const last = useRef<string>("");
+  const paused = useRef(false);
+  const resumeTimer = useRef<number | null>(null);
+  const latestVehicle = useRef(vehicle);
+  const rotatable = map as RotatableLeafletMap;
+
+  latestVehicle.current = vehicle;
+
   useEffect(() => {
-    if (!enabled || !vehicle) return;
-    const sig = `${vehicle.lat.toFixed(5)},${vehicle.lng.toFixed(5)}|${focusToken ?? 0}`;
-    if (sig === last.current) return;
-    last.current = sig;
-    map.setView([vehicle.lat, vehicle.lng], Math.max(map.getZoom(), zoom), { animate: true });
-  }, [map, enabled, vehicle?.lat, vehicle?.lng, zoom, vehicle, focusToken]);
+    if (!enabled) {
+      paused.current = false;
+      if (resumeTimer.current !== null) {
+        window.clearTimeout(resumeTimer.current);
+        resumeTimer.current = null;
+      }
+      rotatable.stopHeadingUp?.();
+      return;
+    }
+
+    const followLatestPosition = () => {
+      const current = latestVehicle.current;
+      if (!current) return;
+
+      map.setView(
+        [current.lat, current.lng],
+        Math.max(map.getZoom(), zoom),
+        { animate: true }
+      );
+
+      if (current.heading != null && current.heading >= 0) {
+        rotatable.setHeading?.(current.heading, {
+          ease: 0.18,
+          deadzone: 1,
+        });
+      }
+    };
+
+    const pauseFollowing = () => {
+      paused.current = true;
+
+      if (resumeTimer.current !== null) {
+        window.clearTimeout(resumeTimer.current);
+      }
+
+      resumeTimer.current = window.setTimeout(() => {
+        paused.current = false;
+        resumeTimer.current = null;
+        followLatestPosition();
+      }, 3000);
+    };
+
+    // Só pausa quando o evento vem de uma interação física do usuário.
+    // Mudanças de orientação feitas pelo GPS não interrompem o acompanhamento.
+    const pauseOnUserInteraction = (
+      event: L.LeafletEvent & { originalEvent?: Event }
+    ) => {
+      if (event.originalEvent) pauseFollowing();
+    };
+
+    map.on("dragstart", pauseOnUserInteraction);
+    map.on("zoomstart", pauseOnUserInteraction);
+    map.on("rotatestart", pauseOnUserInteraction);
+
+    return () => {
+      map.off("dragstart", pauseOnUserInteraction);
+      map.off("zoomstart", pauseOnUserInteraction);
+      map.off("rotatestart", pauseOnUserInteraction);
+
+      if (resumeTimer.current !== null) {
+        window.clearTimeout(resumeTimer.current);
+        resumeTimer.current = null;
+      }
+
+      rotatable.stopHeadingUp?.();
+    };
+  }, [map, enabled, zoom]);
+
+  useEffect(() => {
+    if (!enabled || !vehicle || paused.current) return;
+
+    map.setView(
+      [vehicle.lat, vehicle.lng],
+      Math.max(map.getZoom(), zoom),
+      { animate: true }
+    );
+
+    if (vehicle.heading != null && vehicle.heading >= 0) {
+      rotatable.setHeading?.(vehicle.heading, {
+        ease: 0.18,
+        deadzone: 1,
+      });
+    }
+  }, [
+    map,
+    enabled,
+    vehicle?.lat,
+    vehicle?.lng,
+    vehicle?.heading,
+    zoom,
+    focusToken,
+  ]);
+
   return null;
 }
-
 
 function InvalidateSize({ trigger }: { trigger?: number | boolean }) {
   const map = useMap();
@@ -193,16 +296,18 @@ function TruckMarker({
   vehicle,
   selected,
   onClick,
+  navigationMode,
 }: {
   vehicle: MapVehicle;
   selected?: boolean;
   onClick?: () => void;
+  navigationMode: boolean;
 }) {
   const marker = useRef<L.Marker>(null);
   const [initial] = useState<[number, number]>([vehicle.lat, vehicle.lng]);
   const icon = useMemo(
-    () => makeTruckIcon(vehicle.label, vehicle.online !== false, vehicle.heading),
-    [vehicle.label, vehicle.online, vehicle.heading]
+    () => makeTruckIcon(vehicle.label, vehicle.online !== false, navigationMode ? null : vehicle.heading),
+    [vehicle.label, vehicle.online, vehicle.heading, navigationMode]
   );
 
   useEffect(() => {
@@ -242,7 +347,7 @@ function TruckMarker({
           <strong style={{ fontFamily: "ui-monospace, monospace", fontSize: 14 }}>{vehicle.label}</strong>
           {vehicle.subtitle ? <div style={{ fontSize: 12, marginTop: 2 }}>{vehicle.subtitle}</div> : null}
           <div style={{ fontSize: 13, marginTop: 6, fontWeight: 700 }}>
-            {vehicle.speedKmh != null ? `${Math.round(vehicle.speedKmh)} km/h` : "Velocidade: —"}
+            {vehicle.speedKmh != null ? `${Math.round(vehicle.speedKmh)} km/h` : "Velocidade: â€”"}
           </div>
           {vehicle.street ? <div style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>{vehicle.street}</div> : null}
         </div>
@@ -362,6 +467,14 @@ export default function MapView({
         }
       `}</style>
       <MapContainer
+        key={navigationMode ? "navigation-map" : "free-map"}
+        {...({
+          rotate: navigationMode,
+          touchRotate: navigationMode,
+          dragRotate: navigationMode,
+          shiftKeyRotate: navigationMode,
+          rotateControl: false,
+        } as any)}
         center={center}
         zoom={navigationMode ? followZoom : 5}
         scrollWheelZoom
@@ -388,6 +501,7 @@ export default function MapView({
             key={`vehicle-${vehicle.key}`}
             vehicle={vehicle}
             selected={vehicle.key === followVehicleKey}
+            navigationMode={navigationMode}
             onClick={() => onVehicleClick?.(vehicle)}
           />
         ))}
@@ -433,13 +547,13 @@ export default function MapView({
             position={[favorito.lat, favorito.lng]}
             icon={L.divIcon({
               className: "lb-numbered-marker",
-              html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>',
+              html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">â˜…</div>',
               iconSize: [32, 32],
               iconAnchor: [16, 16],
             })}
           >
             <Popup>
-              <strong>★ {favorito.label || "Endereço favorito"}</strong>
+              <strong>â˜… {favorito.label || "EndereÃ§o favorito"}</strong>
             </Popup>
           </Marker>
         ))}

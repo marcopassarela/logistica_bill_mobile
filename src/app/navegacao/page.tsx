@@ -138,9 +138,34 @@ function NavegacaoInner() {
         return;
       }
       setRoute(found);
+      try {
+        localStorage.setItem(`lb-route-cache-${found.id}`, JSON.stringify(found));
+        const cachedGeometry = localStorage.getItem(`lb-route-geometry-${found.id}`);
+        if (cachedGeometry) {
+          const parsedGeometry = JSON.parse(cachedGeometry);
+          if (Array.isArray(parsedGeometry)) setRouteGeometry(parsedGeometry);
+        }
+      } catch {}
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Erro ao carregar.");
+      let restored = false;
+      try {
+        const cached = localStorage.getItem(`lb-route-cache-${rotaId}`);
+        if (cached) {
+          const savedRoute = JSON.parse(cached) as RouteData;
+          if (savedRoute.id === rotaId) {
+            setRoute(savedRoute);
+            const cachedGeometry = localStorage.getItem(`lb-route-geometry-${rotaId}`);
+            if (cachedGeometry) {
+              const parsedGeometry = JSON.parse(cachedGeometry);
+              if (Array.isArray(parsedGeometry)) setRouteGeometry(parsedGeometry);
+            }
+            setError("Sem conexão. Exibindo a última rota salva neste dispositivo.");
+            restored = true;
+          }
+        }
+      } catch {}
+      if (!restored) setError(e instanceof Error ? e.message : "Erro ao carregar.");
     }
   }, [rotaId]);
 
@@ -150,14 +175,14 @@ function NavegacaoInner() {
 
   const selectedPoint = useMemo(() => {
     if (!route) return null;
-    if (itemId) return route.pontos.find((p) => p.id === itemId) ?? null;
+    if (itemId) return route.pontos.find((p) => p.id === itemId && p.status !== "CANCELADA" && p.status !== "CONCLUIDA") ?? null;
     return route.pontos.find((p) => p.status === "EM_ANDAMENTO") ?? route.pontos.find((p) => p.status !== "CONCLUIDA" && p.status !== "CANCELADA") ?? null;
   }, [route, itemId]);
 
   const points: MapPoint[] = useMemo(() => {
     if (!route) return [];
     return route.pontos
-      .filter((p) => p.lat != null && p.lng != null)
+      .filter((p) => p.status !== "CANCELADA" && p.status !== "CONCLUIDA" && p.lat != null && p.lng != null)
       .map((p, i) => ({
         key: p.id,
         lat: p.lat!,
@@ -197,7 +222,11 @@ function NavegacaoInner() {
       { lat: route.currentLat, lng: route.currentLng },
       { lat: selectedPoint.lat, lng: selectedPoint.lng },
     ]).then((result) => {
-      if (!cancelled) setRouteGeometry(result?.geometry ?? []);
+      if (cancelled || !result?.geometry?.length) return;
+      setRouteGeometry(result.geometry);
+      try {
+        localStorage.setItem(`lb-route-geometry-${route.id}`, JSON.stringify(result.geometry));
+      } catch {}
     });
     return () => {
       cancelled = true;
@@ -242,19 +271,37 @@ function NavegacaoInner() {
     lastSentPos.current = { lat: latitude, lng: longitude };
 
     try {
-      await fetch(`/api/rotas/${route.id}/localizacao`, {
+      const payload = {
+        lat: latitude,
+        lng: longitude,
+        accuracy,
+        speedKmh: kmh != null ? Math.round(kmh * 10) / 10 : undefined,
+        heading: heading != null && heading >= 0 ? heading : undefined,
+      };
+      const response = await fetch(`/api/rotas/${route.id}/localizacao`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) throw new Error("Falha ao sincronizar localização.");
+    } catch {
+      try {
+        const key = `lb-gps-queue-${route.id}`;
+        const queue = JSON.parse(localStorage.getItem(key) || "[]") as Array<{
+          lat: number; lng: number; accuracy: number;
+          speedKmh?: number; heading?: number; recordedAt: number;
+        }>;
+        queue.push({
           lat: latitude,
           lng: longitude,
           accuracy,
           speedKmh: kmh != null ? Math.round(kmh * 10) / 10 : undefined,
           heading: heading != null && heading >= 0 ? heading : undefined,
-        }),
-      });
-    } catch {
-      /* offline */
+          recordedAt: Date.now(),
+        });
+        // Limita o armazenamento local para evitar crescimento indefinido.
+        localStorage.setItem(key, JSON.stringify(queue.slice(-1000)));
+      } catch {}
     }
   }
 
@@ -276,6 +323,63 @@ function NavegacaoInner() {
       watchId.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route?.id]);
+
+  useEffect(() => {
+    if (!route?.id) return;
+
+    let syncing = false;
+    const key = `lb-gps-queue-${route.id}`;
+
+    const syncQueue = async () => {
+      if (syncing || !navigator.onLine) return;
+      syncing = true;
+
+      try {
+        const queue = JSON.parse(localStorage.getItem(key) || "[]") as Array<{
+          lat: number; lng: number; accuracy: number;
+          speedKmh?: number; heading?: number; recordedAt?: number;
+        }>;
+
+        if (!queue.length) return;
+
+        const pending = [...queue];
+
+        for (const point of pending) {
+          const response = await fetch(`/api/rotas/${route.id}/localizacao`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lat: point.lat,
+              lng: point.lng,
+              accuracy: point.accuracy,
+              speedKmh: point.speedKmh,
+              heading: point.heading,
+            }),
+          });
+
+          if (!response.ok) break;
+
+          const current = JSON.parse(localStorage.getItem(key) || "[]");
+          current.shift();
+          localStorage.setItem(key, JSON.stringify(current));
+        }
+      } catch {
+        // Mantém os registros locais para uma próxima tentativa.
+      } finally {
+        syncing = false;
+      }
+    };
+
+    window.addEventListener("online", syncQueue);
+    void syncQueue();
+
+    const interval = window.setInterval(syncQueue, 30000);
+
+    return () => {
+      window.removeEventListener("online", syncQueue);
+      window.clearInterval(interval);
+    };
   }, [route?.id]);
 
   async function patchAction(action: "concluir" | "cancelar") {
@@ -360,7 +464,7 @@ function NavegacaoInner() {
             {route?.caminhao.placa ?? "…"}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4, fontSize: 13, color: "#cbd5e1" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: "#fff", fontSize: 15 }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontWeight: 700, color: (liveSpeedKmh ?? route?.currentSpeedKmh ?? 0) > 100 ? "#ef4444" : "#fff", fontSize: 15 }}>
               <Gauge className="h-3.5 w-3.5" />
               {formatSpeed(liveSpeedKmh ?? route?.currentSpeedKmh)}
             </span>

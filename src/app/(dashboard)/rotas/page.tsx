@@ -373,10 +373,10 @@ export default function RotasPage() {
       ? { lat: selected.currentLat, lng: selected.currentLng }
       : null;
 
-  const target = points.find(
-    (point) => point.key === (selectedPointId ?? selected?.pontos.find((p) => p.status === "EM_ANDAMENTO")?.id)
-  );
-  const legKey = origin && target ? `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)};${target.lat.toFixed(4)},${target.lng.toFixed(4)}` : "";
+  const target =
+    points.find((point) => point.key === selectedPointId) ??
+    points.find((point) => point.status === "EM_ANDAMENTO") ??
+    null;const legKey = origin && target ? `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)};${target.lat.toFixed(4)},${target.lng.toFixed(4)}` : "";
   const previewStopsKey = points
     .filter((p) => p.status !== "CONCLUIDA" && p.status !== "CANCELADA")
     .map((p) => `${p.lat.toFixed(4)},${p.lng.toFixed(4)}`)

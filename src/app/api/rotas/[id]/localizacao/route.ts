@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { canAccess } from "@/lib/permissions";
 import { publishDataChanged } from "@/lib/realtime";
 import { z } from "zod";
 
@@ -15,6 +16,8 @@ const schema = z.object({
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  const podeCompartilharGPS = canAccess(user.role, user.permissions, "carregamentos.visualizar") || canAccess(user.role, user.permissions, "rotas.visualizar");
+  if (!podeCompartilharGPS) return NextResponse.json({ error: "Sem permissão para compartilhar localização." }, { status: 403 });
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Coordenadas inválidas." }, { status: 400 });

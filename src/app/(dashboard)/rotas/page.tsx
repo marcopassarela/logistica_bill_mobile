@@ -120,7 +120,7 @@ async function reverseStreet(lat: number, lng: number): Promise<string | null> {
 export default function RotasPage() {
   const router = useRouter();
   const params = useSearchParams();
-  const { role, funcionarioId } = useUserAccess();
+  const { role, funcionarioId, can } = useUserAccess();
   const [routes, setRoutes] = useState<MonitoredRoute[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
@@ -906,6 +906,16 @@ export default function RotasPage() {
         )
       : null;
 
+  if (!can("rotas.visualizar")) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center p-6">
+        <div className="max-w-md rounded-xl border bg-card p-6 text-center">
+          <h2 className="text-lg font-semibold">Acesso não autorizado</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Você não possui permissão para visualizar a aba Rotas.</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="w-full space-y-4 overflow-x-clip">
       {fullscreenOverlay}
@@ -1047,6 +1057,12 @@ export default function RotasPage() {
                       </div>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {route.pontos.length} clientes · {formatUpdated(route.locationUpdatedAt)}
+                      </p>
+                      <p className="mt-1 truncate text-xs font-medium text-foreground">
+                        <strong>Em atendimento:</strong>{" "}
+                        {route.pontos.find((point) => point.id === route.activeItemId)?.nome ??
+                          route.pontos.find((point) => point.status === "EM_ANDAMENTO")?.nome ??
+                          "Nenhum cliente em andamento"}
                       </p>
                     </button>
                   ))

@@ -4,6 +4,7 @@ import { createClientId } from "@/lib/client-id";
 
 import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
+import { CarregamentoLocalizacaoModal } from "@/components/map/CarregamentoLocalizacaoModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -206,6 +207,7 @@ export default function CarregamentosPage() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
   const [lista, setLista] = useState<Carregamento[]>([]);
   const [entregaTarget, setEntregaTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
+  const [localizacaoTarget, setLocalizacaoTarget] = useState<{ carregamentoId: string; itemId: string } | null>(null);
   const [carregamentosPendentes, setCarregamentosPendentes] = useState<Set<string>>(new Set());
   const listaAbortRef = useRef<AbortController | null>(null);
   const listaRequestRef = useRef(0);
@@ -1754,7 +1756,7 @@ async function confirmDeleteItem(password: string) {
                                 {(it.mapaUrl?.trim() || it.mapaUrl2?.trim()) && <button
                                   type="button"
                                   className="col-span-2 flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
-                                  onClick={() => router.push(`/rotas?carregamentoId=${encodeURIComponent(c.id)}&itemId=${encodeURIComponent(it.id)}`)}
+                                  onClick={() => setLocalizacaoTarget({ carregamentoId: c.id, itemId: it.id })}
                                 >
                                   <MapPin className="h-4 w-4 shrink-0" />
                                   Localização
@@ -2043,6 +2045,13 @@ async function confirmDeleteItem(password: string) {
         </div>
       ), document.body)}
 
+      <CarregamentoLocalizacaoModal
+        open={Boolean(localizacaoTarget)}
+        onClose={() => setLocalizacaoTarget(null)}
+        carregamentoId={localizacaoTarget?.carregamentoId ?? null}
+        itemId={localizacaoTarget?.itemId ?? null}
+        role={role}
+      />
       <ConfirmarEntregaModal
   open={Boolean(entregaTarget)}
   item={entregaTarget?.item ?? null}

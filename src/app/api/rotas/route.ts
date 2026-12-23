@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { canAccess } from "@/lib/permissions";
 import { publishDataChanged } from "@/lib/realtime";
 import { ensureOperationalRoute, itemToOperationalPoint, resolveCoordinatesFromLocation } from "@/lib/operational-routes";
 import { z } from "zod";
@@ -52,12 +53,17 @@ export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   const { searchParams } = new URL(req.url);
-  if (searchParams.get("monitoramento") === "true") return NextResponse.json(await getMonitoramento(user, searchParams.get("carregamentoId")) ?? [], { headers: { "Cache-Control": "no-store" } });
+  if (searchParams.get("monitoramento") === "true") {
+    const podeMonitorar = canAccess(user.role, user.permissions, "rotas.visualizar") || canAccess(user.role, user.permissions, "carregamentos.visualizar");
+    if (!podeMonitorar) return NextResponse.json({ error: "Sem permissão para consultar o monitoramento." }, { status: 403 });
+    return NextResponse.json(await getMonitoramento(user, searchParams.get("carregamentoId")) ?? [], { headers: { "Cache-Control": "no-store" } });
+  }
+  if (!canAccess(user.role, user.permissions, "rotas.visualizar")) return NextResponse.json({ error: "Sem permissão para visualizar rotas." }, { status: 403 });
   const caminhaoId = searchParams.get("caminhaoId"); const status = searchParams.get("status"); const data = searchParams.get("data");
   if (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) return NextResponse.json({ error: "Data inválida." }, { status: 400 });
   const where: Record<string, unknown> = {}; if (status) where.status = status;
   if (data) { const inicioDia = new Date(`${data}T03:00:00.000Z`); const fimDia = new Date(inicioDia); fimDia.setUTCDate(fimDia.getUTCDate() + 1); where.AND = [{ OR: [{ dataProgramada: data }, { dataProgramada: null, createdAt: { gte: inicioDia, lt: fimDia } }] }]; }
-  const isDriver = user.role !== "ADMIN" && user.role !== "MANAGER";
+  const isDriver = user.role !== "ADMIN";
   if (isDriver) {
     if (!user.funcionarioId) return NextResponse.json([]);
     const cargas = await prisma.carregamento.findMany({ where: { motoristaId: user.funcionarioId, data: { lte: new Date() }, status: { not: "CANCELADO" } }, select: { caminhaoId: true, data: true } });
@@ -70,6 +76,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser(); if (!user) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  if (!canAccess(user.role, user.permissions, "rotas.criar")) return NextResponse.json({ error: "Sem permissão para criar rotas." }, { status: 403 });
   const parsed = createSchema.safeParse(await req.json().catch(() => null)); if (!parsed.success) return NextResponse.json({ error: "Dados inválidos", details: parsed.error.flatten() }, { status: 400 });
   const d = parsed.data;
   try {

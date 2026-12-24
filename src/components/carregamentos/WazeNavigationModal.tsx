@@ -1,6 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import type { MapPoint, MapVehicle } from "@/components/map/MapView";
+
+const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false });
 import { createPortal } from "react-dom";
 import { CheckCircle2, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -122,28 +126,37 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
   }, [open, started, onLocationChange]);
 
   const destination = customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
-  const center = position ?? destination ?? { lat: -15.78, lng: -47.93 };
-  const wazeUrl = useMemo(
-    () => `https://embed.waze.com/pt-BR/iframe?zoom=14&lat=${center.lat}&lon=${center.lng}&pin=1`,
-    [center.lat, center.lng],
+
+  const previewPoints: MapPoint[] = useMemo(
+    () => destination ? [{
+      key: item?.id,
+      lat: destination.lat,
+      lng: destination.lng,
+      label: item?.clienteNome || "Destino",
+      ordem: 1,
+    }] : [],
+    [destination?.lat, destination?.lng, item?.id, item?.clienteNome],
+  );
+
+  const previewVehicles: MapVehicle[] = useMemo(
+    () => position ? [{
+      key: "preview",
+      lat: position.lat,
+      lng: position.lng,
+      label: placa,
+      subtitle: motorista,
+      online: true,
+    }] : [],
+    [position?.lat, position?.lng, placa, motorista],
   );
 
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
-    // Abrir a navegação de forma síncrona preserva a permissão do clique
-    // mesmo em navegadores que bloqueiam popups após um await.
-    const navigationWindow = destination
-      ? window.open(`https://www.waze.com/ul?ll=${destination.lat}%2C${destination.lng}&navigate=yes`, "_blank", "noopener,noreferrer")
-      : null;
     setBusy(true);
     try {
       const ok = await onStart(position);
-      if (ok) {
-        setStarted(true);
-      } else if (navigationWindow) {
-        navigationWindow.close();
-      }
+      if (ok) setStarted(true);
     } finally {
       setBusy(false);
     }
@@ -162,16 +175,16 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
     <div className="fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col bg-slate-950">
       <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">Waze · {item.clienteNome || "Cliente"}</p>
+          <p className="truncate text-sm font-semibold">Navegação · {item.clienteNome || "Cliente"}</p>
           <p className="truncate text-xs text-slate-300">{placa} · {motorista} · {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" · ") || "Destino informado"}</p>
         </div>
-        <Button type="button" variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Fechar Waze">
+        <Button type="button" variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Fechar navegação">
           <X className="h-5 w-5" />
         </Button>
       </div>
 
       <div className="relative min-h-0 flex-1">
-        <iframe title="Waze Live Map" src={wazeUrl} className="absolute inset-0 h-full w-full border-0" loading="eager" allow="geolocation" />
+        <MapView points={previewPoints} vehicles={previewVehicles} height="100%" />
         <div className="absolute bottom-4 left-1/2 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/40 bg-white/95 p-2 shadow-2xl backdrop-blur">
           {!started ? (
             <Button type="button" className="h-11 flex-1 bg-blue-700 text-white hover:bg-blue-800" onClick={() => void handleStart()} disabled={busy}>

@@ -1239,6 +1239,11 @@ async function confirmDeleteItem(password: string) {
       const rotaId = await executarAcaoRota(wazeTarget, "iniciar", position);
       setWazeRouteId(rotaId);
       ultimaAtualizacaoGpsRef.current = Date.now();
+
+      window.location.assign(
+        `/navegacao?rotaId=${encodeURIComponent(rotaId)}&itemId=${encodeURIComponent(wazeTarget.item.id)}`
+      );
+
       return true;
     } catch (error) {
       setMsg({ type: "err", text: error instanceof Error ? error.message : "Não foi possível iniciar o trajeto." });

@@ -280,7 +280,7 @@ function NavegacaoInner() {
 
   // Geometria até o cliente alvo
   useEffect(() => {
-    if (!route || route.currentLat == null || route.currentLng == null || !selectedPoint?.lat || !selectedPoint?.lng) {
+    if (!route || route.currentLat == null || route.currentLng == null || selectedPoint?.lat == null || selectedPoint?.lng == null) {
       setRouteGeometry([]);
       return;
     }
@@ -570,7 +570,7 @@ function NavegacaoInner() {
         <div style={{ position: "absolute", inset: 0 }}>
           {route ? (
             <MapView
-              key={`nav-${route.id}-${focusToken}`}
+              key={`nav-${route.id}`}
               points={points}
               vehicles={vehicles}
               routeGeometry={routeGeometry}

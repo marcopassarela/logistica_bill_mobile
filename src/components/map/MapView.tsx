@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
@@ -34,6 +34,55 @@ function FitBounds({ points, geometry, vehicles }: { points: MapPoint[]; geometr
   return null;
 }
 
+function NavigationFollow({
+  vehicles,
+  followVehicleKey,
+  followZoom,
+  focusToken,
+  invalidateToken,
+}: {
+  vehicles: MapVehicle[];
+  followVehicleKey?: string;
+  followZoom?: number;
+  focusToken?: number;
+  invalidateToken?: number;
+}) {
+  const map = useMap();
+  const lastFocus = useRef<number | undefined>(undefined);
+  const lastPosition = useRef<string | null>(null);
+
+  const vehicle = vehicles.find((item) => item.key === followVehicleKey);
+
+  useEffect(() => {
+    map.invalidateSize({ pan: false });
+  }, [map, invalidateToken]);
+
+  useEffect(() => {
+    if (!vehicle) return;
+
+    const center: [number, number] = [vehicle.lat, vehicle.lng];
+    const positionKey = `${vehicle.lat.toFixed(6)},${vehicle.lng.toFixed(6)}`;
+    const shouldFocus = lastFocus.current !== focusToken;
+
+    if (shouldFocus) {
+      map.flyTo(center, followZoom ?? 16, {
+        animate: true,
+        duration: 0.7,
+      });
+      lastFocus.current = focusToken;
+    } else if (lastPosition.current !== positionKey) {
+      map.panTo(center, {
+        animate: true,
+        duration: 0.35,
+      });
+    }
+
+    lastPosition.current = positionKey;
+  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, focusToken, followZoom]);
+
+  return null;
+}
+
 function MapClickHandler({ enabled, onMapClick }: { enabled: boolean; onMapClick?: (lat: number, lng: number) => void }) {
   useMapEvents({ click(event) { if (enabled && onMapClick) onMapClick(event.latlng.lat, event.latlng.lng); } });
   return null;
@@ -58,16 +107,42 @@ type Props = {
   onVehicleClick?: (vehicle: MapVehicle) => void;
 };
 
-export default function MapView({ points = [], favoritePoints = [], vehicles = [], routeGeometry = [], height = "100%", editable = false, onPointDrag, onMapClick, onPointClick, onVehicleClick }: Props) {
+export default function MapView({
+  points = [],
+  favoritePoints = [],
+  vehicles = [],
+  routeGeometry = [],
+  navigationMode = false,
+  followVehicleKey,
+  followZoom,
+  focusToken,
+  invalidateToken,
+  height = "100%",
+  editable = false,
+  onPointDrag,
+  onMapClick,
+  onPointClick,
+  onVehicleClick,
+}: Props) {
   const center: [number, number] = useMemo(() => points.length ? [points[0].lat, points[0].lng] : vehicles.length ? [vehicles[0].lat, vehicles[0].lng] : [-15.78, -47.93], [points, vehicles]);
-  return <MapContainer center={center} zoom={8} scrollWheelZoom style={{ height, width: "100%" }}>
+  return <MapContainer center={center} zoom={navigationMode ? (followZoom ?? 16) : 8} scrollWheelZoom style={{ height, width: "100%" }}>
     <MapClickHandler enabled={editable} onMapClick={onMapClick} />
     <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
     {routeGeometry.length > 1 && <Polyline positions={routeGeometry} pathOptions={{ color: "#2563eb", weight: 5, opacity: 0.85 }} />}
     {vehicles.map((vehicle) => <Marker key={`vehicle-${vehicle.key}`} position={[vehicle.lat, vehicle.lng]} icon={makeTruckIcon(vehicle.heading)} eventHandlers={{ click: () => onVehicleClick?.(vehicle) }}><Popup><strong>{vehicle.label}</strong>{vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}<div className="text-xs">{vehicle.online === false ? "Localização desatualizada" : "Localização compartilhada"}</div>{vehicle.speedKmh != null ? <div className="text-xs">Velocidade: {vehicle.speedKmh} km/h</div> : null}</Popup></Marker>)}
     {points.map((p, i) => <Marker key={p.key ?? `${p.lat}-${p.lng}-${i}`} position={[p.lat, p.lng]} draggable={editable && Boolean(p.key)} eventHandlers={{ click: () => onPointClick?.(p), dragend: (event) => { if (!p.key || !onPointDrag) return; const position = event.target.getLatLng(); onPointDrag(p.key, position.lat, position.lng); } }} icon={makeNumberedIcon(p.ordem ?? i + 1, p.status === "CONCLUIDA" || p.concluido ? "#16a34a" : p.status === "CANCELADA" ? "#6b7280" : "#2563eb")}><Popup><strong>{p.label || `Parada ${i + 1}`}</strong><div className="text-xs">{p.status || "Pendente"}</div><div className="text-xs opacity-70">{p.lat.toFixed(5)}, {p.lng.toFixed(5)}</div>{onPointClick ? <div className="mt-1 text-xs">Clique para ver as ações</div> : null}</Popup></Marker>)}
     {favoritePoints.map((favorito, i) => <Marker key={`favorito-${favorito.key ?? `${favorito.lat}-${favorito.lng}-${i}`}`} position={[favorito.lat, favorito.lng]} icon={L.divIcon({ className: "", html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>', iconSize: [32, 32], iconAnchor: [16, 16] })}><Popup><strong>★ {favorito.label || "Endereço favorito"}</strong></Popup></Marker>)}
-    <FitBounds points={points} geometry={routeGeometry} vehicles={vehicles} />
+    {navigationMode ? (
+      <NavigationFollow
+        vehicles={vehicles}
+        followVehicleKey={followVehicleKey}
+        followZoom={followZoom}
+        focusToken={focusToken}
+        invalidateToken={invalidateToken}
+      />
+    ) : (
+      <FitBounds points={points} geometry={routeGeometry} vehicles={vehicles} />
+    )}
   </MapContainer>;
 }
 

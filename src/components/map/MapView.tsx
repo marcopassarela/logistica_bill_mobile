@@ -148,7 +148,18 @@ function NavigationFollow({
       map.flyTo(center, followZoom ?? 16, { animate: true, duration: 0.7 });
       lastFocus.current = focusToken;
     } else if (lastPosition.current !== positionKey) {
-      map.panTo(center, { animate: true, duration: 0.35 });
+      const previousPosition = lastPosition.current?.split(",").map(Number);
+      const movedMeters =
+        previousPosition?.length === 2
+          ? map.distance(
+              [previousPosition[0], previousPosition[1]],
+              center,
+            )
+          : Infinity;
+
+      if (movedMeters >= 4) {
+        map.panTo(center, { animate: true, duration: 0.8 });
+      }
     }
 
     lastPosition.current = positionKey;
@@ -306,21 +317,23 @@ export default function MapView({
             rotateWithView={false}
             eventHandlers={{ click: () => onVehicleClick?.(vehicle) }}
           >
-            <Popup>
-              <strong>{vehicle.label}</strong>
-              {vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}
-              <div className="text-xs">
-                {vehicle.online === false
-                  ? "Localiza\u00e7\u00e3o desatualizada"
-                  : "Localiza\u00e7\u00e3o compartilhada"}
-              </div>
-              {vehicle.speedKmh != null ? (
+            {!navigationMode ? (
+              <Popup>
+                <strong>{vehicle.label}</strong>
+                {vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}
                 <div className="text-xs">
-                  {"Velocidade"}: {vehicle.speedKmh} {"km/h"}
+                  {vehicle.online === false
+                    ? "Localização desatualizada"
+                    : "Localização compartilhada"}
                 </div>
-              ) : null}
-              {vehicle.street ? <div className="text-xs">{vehicle.street}</div> : null}
-            </Popup>
+                {vehicle.speedKmh != null ? (
+                  <div className="text-xs">
+                    {"Velocidade"}: {vehicle.speedKmh} {"km/h"}
+                  </div>
+                ) : null}
+                {vehicle.street ? <div className="text-xs">{vehicle.street}</div> : null}
+              </Popup>
+            ) : null}
           </Marker>
         ))}
 

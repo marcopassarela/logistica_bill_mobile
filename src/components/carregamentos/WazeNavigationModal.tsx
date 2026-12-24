@@ -153,6 +153,8 @@ export function WazeNavigationModal({
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
+  const [routeDurationMin, setRouteDurationMin] = useState<number | null>(null);
+  const [destinationAddress, setDestinationAddress] = useState<string | null>(null);
   const lastHeadingPosition = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const lastRouteRequest = useRef<{
     lat: number;
@@ -287,10 +289,50 @@ export function WazeNavigationModal({
 
     let lastReverse = 0;
     let lastPos: { lat: number; lng: number } | null = null;
+    let lastAcceptedPosition: {
+      lat: number;
+      lng: number;
+      at: number;
+      accuracy: number;
+    } | null = null;
 
     const watch = navigator.geolocation.watchPosition(
       async ({ coords }) => {
         const next = { lat: coords.latitude, lng: coords.longitude };
+        const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
+
+        // Descarta posições com precisão insuficiente.
+        if (!Number.isFinite(next.lat) || !Number.isFinite(next.lng) || accuracy > 35) {
+          return;
+        }
+
+        const headingNow = Date.now();
+        const previousAccepted = lastAcceptedPosition;
+
+        if (previousAccepted) {
+          const elapsedSeconds = Math.max(0.5, (headingNow - previousAccepted.at) / 1000);
+          const latScale = 111320;
+          const lngScale = 111320 * Math.cos((next.lat * Math.PI) / 180);
+          const movedMeters = Math.hypot(
+            (next.lat - previousAccepted.lat) * latScale,
+            (next.lng - previousAccepted.lng) * lngScale,
+          );
+
+          // Evita saltos incompatíveis com a velocidade de um veículo.
+          const maxAllowedMeters = Math.max(35, elapsedSeconds * 40 + 30);
+
+          if (headingNow - previousAccepted.at < 20000 && movedMeters > maxAllowedMeters) {
+            return;
+          }
+        }
+
+        lastAcceptedPosition = {
+          lat: next.lat,
+          lng: next.lng,
+          at: headingNow,
+          accuracy,
+        };
+
         setPosition(next);
 
         if (coords.speed != null && coords.speed >= 0) {
@@ -299,9 +341,7 @@ export function WazeNavigationModal({
           setSpeedKmh(null);
         }
 
-        const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
         const gpsSpeed = coords.speed ?? 0;
-        const headingNow = Date.now();
         const previous = lastHeadingPosition.current;
 
         if (
@@ -399,6 +439,74 @@ export function WazeNavigationModal({
 
   const destination =
     customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
+  useEffect(() => {
+    if (!open || !destination) {
+      setDestinationAddress(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function carregarEnderecoDestino() {
+      try {
+        const url = new URL("https://nominatim.openstreetmap.org/reverse");
+        url.searchParams.set("format", "jsonv2");
+        url.searchParams.set("lat", String(destination!.lat));
+        url.searchParams.set("lon", String(destination!.lng));
+        url.searchParams.set("zoom", "18");
+        url.searchParams.set("addressdetails", "1");
+
+        const response = await fetch(url.toString(), {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(8000),
+        });
+
+        if (!response.ok) return;
+
+        const data = (await response.json()) as {
+          address?: {
+            road?: string;
+            pedestrian?: string;
+            house_number?: string;
+            suburb?: string;
+            neighbourhood?: string;
+            city?: string;
+            town?: string;
+            village?: string;
+          };
+          name?: string;
+        };
+
+        if (cancelled) return;
+
+        const address = data.address;
+        const road = address?.road || address?.pedestrian || data.name;
+        const number = address?.house_number;
+        const area =
+          address?.suburb ||
+          address?.neighbourhood ||
+          address?.city ||
+          address?.town ||
+          address?.village;
+
+        const fullAddress = [
+          road ? (number ? `${road}, ${number}` : road) : null,
+          area,
+        ].filter(Boolean).join(" - ");
+
+        setDestinationAddress(fullAddress || null);
+      } catch {
+        // Mantém o endereço cadastrado como alternativa.
+      }
+    }
+
+    void carregarEnderecoDestino();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, destination?.lat, destination?.lng]);
+
 
   const computedHeading = useMemo(() => {
     // A bussola orienta o mapa desde a abertura; GPS permanece como alternativa.
@@ -496,8 +604,12 @@ export function WazeNavigationModal({
 
       if (result?.geometry && result.geometry.length > 1) {
         setRouteGeometry(result.geometry);
+        setRouteDurationMin(
+          Number.isFinite(result.durationMin) ? result.durationMin : null,
+        );
       } else {
         setRouteGeometry([]);
+        setRouteDurationMin(null);
       }
     }, 900);
 
@@ -564,7 +676,7 @@ export function WazeNavigationModal({
             className="shrink-0 text-white hover:bg-white/10 hover:text-white"
             onClick={() => void handleClose()}
             aria-label="Fechar navegação"
-            disabled={busy}
+
           >
             <X className="h-5 w-5" />
           </Button>
@@ -581,7 +693,7 @@ export function WazeNavigationModal({
             navigationMode={Boolean(position)}
             followVehicleKey={position ? "preview" : undefined}
             focusToken={started ? 1 : 0}
-            followZoom={started ? 19 : 16}
+            followZoom={started ? 17 : 16}
             height="100%"
           />
 
@@ -592,6 +704,24 @@ export function WazeNavigationModal({
           )}
 
           <div className="absolute bottom-4 left-1/2 z-[1100] flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/20 bg-slate-950/95 p-2 shadow-2xl backdrop-blur">
+            <div className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Destino
+              </p>
+              <p className="mt-0.5 truncate text-sm font-semibold text-white">
+                {destinationAddress ||
+                  [item.clienteBairro, item.clienteCidade].filter(Boolean).join(" - ") ||
+                  item.clienteNome ||
+                  "Endereço não disponível"}
+              </p>
+              <p className="mt-1 text-xs font-medium text-emerald-300">
+                {routeDurationMin != null
+                  ? `Tempo restante estimado: ${Math.max(1, Math.ceil(routeDurationMin))} min`
+                  : started
+                    ? "Calculando tempo restante..."
+                    : "Tempo estimado após iniciar o trajeto"}
+              </p>
+            </div>
             {!started ? (
               <Button
                 type="button"

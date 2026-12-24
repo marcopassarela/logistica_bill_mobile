@@ -12,6 +12,30 @@ const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false }
 
 type Coordinate = { lat: number; lng: number } | null;
 
+export function requestDeviceCompassPermission(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+
+  const orientationApi = window as Window & {
+    DeviceOrientationEvent?: {
+      requestPermission?: () => Promise<string>;
+    };
+  };
+
+  const requestPermission =
+    orientationApi.DeviceOrientationEvent?.requestPermission;
+
+  if (!requestPermission) return Promise.resolve(true);
+
+  try {
+    return requestPermission
+      .call(orientationApi.DeviceOrientationEvent)
+      .then((permission) => permission === "granted")
+      .catch(() => false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
 type Item = {
   id: string;
   clienteNome?: string | null;
@@ -27,6 +51,7 @@ type Props = {
   placa: string;
   motorista: string;
   customer: Coordinate;
+  compassEnabled: boolean;
   onStart: (position: Coordinate) => Promise<boolean>;
   onLocationChange: (position: { lat: number; lng: number }) => void;
   onCancel: () => Promise<boolean>;
@@ -113,6 +138,7 @@ export function WazeNavigationModal({
   placa,
   motorista,
   customer,
+  compassEnabled,
   onStart,
   onLocationChange,
   onCancel,
@@ -123,7 +149,6 @@ export function WazeNavigationModal({
   const [speedKmh, setSpeedKmh] = useState<number | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
-  const [compassEnabled, setCompassEnabled] = useState(false);
   const [street, setStreet] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -137,44 +162,6 @@ export function WazeNavigationModal({
     destinationLng: number;
   } | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-
-    const orientationApi = window as Window & {
-      DeviceOrientationEvent?: {
-        requestPermission?: () => Promise<string>;
-      };
-    };
-
-    const requestPermission =
-      orientationApi.DeviceOrientationEvent?.requestPermission;
-
-    if (!requestPermission) {
-      setCompassEnabled(true);
-      return;
-    }
-
-    let requested = false;
-
-    const requestFromGesture = () => {
-      if (requested) return;
-      requested = true;
-
-      void requestPermission
-        .call(orientationApi.DeviceOrientationEvent)
-        .then((permission) => setCompassEnabled(permission === "granted"))
-        .catch(() => setCompassEnabled(false));
-    };
-
-    window.addEventListener("pointerdown", requestFromGesture, {
-      once: true,
-      capture: true,
-    });
-
-    return () => {
-      window.removeEventListener("pointerdown", requestFromGesture, true);
-    };
-  }, [open]);
   useEffect(() => {
     if (!open || !compassEnabled) return;
 
@@ -293,7 +280,6 @@ export function WazeNavigationModal({
       setSpeedKmh(null);
       setHeading(null);
       setCompassHeading(null);
-      setCompassEnabled(false);
       lastHeadingPosition.current = null;
       return;
     }
@@ -415,9 +401,9 @@ export function WazeNavigationModal({
     customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
 
   const computedHeading = useMemo(() => {
-    // Durante a navegacao, a bussola tem prioridade sobre o rumo do GPS.
-    return started && compassHeading != null ? compassHeading : heading;
-  }, [started, compassHeading, heading]);
+    // A bussola orienta o mapa desde a abertura; GPS permanece como alternativa.
+    return compassHeading != null ? compassHeading : heading;
+  }, [compassHeading, heading]);
 
   const previewPoints: MapPoint[] = useMemo(
     () =>

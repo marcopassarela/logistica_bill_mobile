@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { createClientId } from "@/lib/client-id";
 
@@ -2051,6 +2051,28 @@ async function confirmDeleteItem(password: string) {
         carregamentoId={localizacaoTarget?.carregamentoId ?? null}
         itemId={localizacaoTarget?.itemId ?? null}
         role={role}
+        canConclude={podeMarcarEntregue}
+        onConclude={() => {
+          const carregamento = lista.find(
+            (c) => c.id === localizacaoTarget?.carregamentoId
+          );
+
+          const item = carregamento?.itens.find(
+            (it) => it.id === localizacaoTarget?.itemId
+          );
+
+          if (
+            !podeMarcarEntregue ||
+            !carregamento ||
+            !item ||
+            item.entregue
+          ) {
+            return;
+          }
+
+          setLocalizacaoTarget(null);
+          setEntregaTarget({ carregamento, item });
+        }}
       />
       <ConfirmarEntregaModal
   open={Boolean(entregaTarget)}

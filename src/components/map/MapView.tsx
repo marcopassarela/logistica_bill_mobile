@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { Layers, Satellite } from "lucide-react";
+import "@tomickigrzegorz/leaflet-rotate";
+import { Crosshair, Layers, Satellite } from "lucide-react";
 
 const DefaultIcon = L.icon({
   iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
@@ -35,8 +36,8 @@ function makeTruckIcon(heading?: number | null) {
 }
 
 /** Seta de navega├º├úo limpa (sem ponto preto no meio), rotaciona com o heading. */
-function makeArrowIcon(heading?: number | null) {
-  const rotation = Number.isFinite(heading as number) ? Number(heading) : 0;
+function makeArrowIcon(_heading?: number | null) {
+
   const svg = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
       <defs>
@@ -44,7 +45,7 @@ function makeArrowIcon(heading?: number | null) {
           <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#000" flood-opacity="0.4"/>
         </filter>
       </defs>
-      <g transform="rotate(${rotation} 24 24)" filter="url(#sh)">
+      <g filter="url(#sh)">
         <path d="M24 5 L40 40 L24 32 L8 40 Z" fill="#33ccff" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
       </g>
     </svg>`
@@ -153,6 +154,22 @@ function NavigationFollow({
     lastPosition.current = positionKey;
   }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, focusToken, followZoom]);
 
+  useEffect(() => {
+    if (!vehicle || vehicle.heading == null || !Number.isFinite(vehicle.heading)) {
+      map.setHeading(null);
+      return;
+    }
+
+    map.setHeading(vehicle.heading, { ease: 0.18, deadzone: 1 });
+  }, [map, vehicle?.key, vehicle?.heading]);
+
+  useEffect(() => {
+    return () => {
+      map.setHeading(null);
+      map.setBearing(0);
+    };
+  }, [map]);
+
   return null;
 }
 
@@ -217,6 +234,7 @@ export default function MapView({
   onVehicleClick,
 }: Props) {
   const [satellite, setSatellite] = useState(false);
+  const [recenterToken, setRecenterToken] = useState(0);
 
   const center: [number, number] = useMemo(
     () =>
@@ -248,6 +266,11 @@ export default function MapView({
         center={center}
         zoom={navigationMode ? (followZoom ?? 16) : 8}
         scrollWheelZoom
+        rotate={true}
+        bearing={0}
+        touchRotate={false}
+        dragRotate={false}
+        shiftKeyRotate={false}
         style={{ height: "100%", width: "100%" }}
       >
         <MapClickHandler enabled={editable} onMapClick={onMapClick} />
@@ -280,6 +303,7 @@ export default function MapView({
             key={`vehicle-${vehicle.key}`}
             position={[vehicle.lat, vehicle.lng]}
             icon={vehicleIconFactory(vehicle.heading)}
+            rotateWithView={false}
             eventHandlers={{ click: () => onVehicleClick?.(vehicle) }}
           >
             <Popup>
@@ -351,7 +375,7 @@ export default function MapView({
             vehicles={vehicles}
             followVehicleKey={followVehicleKey}
             followZoom={followZoom}
-            focusToken={focusToken}
+            focusToken={(focusToken ?? 0) + recenterToken}
             invalidateToken={invalidateToken}
           />
         ) : (
@@ -360,7 +384,18 @@ export default function MapView({
       </MapContainer>
 
       {/* Toggle mapa / sat├®lite ÔÇö canto superior direito, compacto */}
-      <button
+            {navigationMode && followVehicleKey && (
+        <button
+          type="button"
+          onClick={() => setRecenterToken((value) => value + 1)}
+          className="absolute bottom-24 right-3 z-[1000] flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white text-slate-800 shadow-lg hover:bg-slate-100"
+          title="Recentralizar e acompanhar veículo"
+          aria-label="Recentralizar veículo"
+        >
+          <Crosshair className="h-5 w-5" />
+        </button>
+      )}
+<button
         type="button"
         onClick={() => setSatellite((v) => !v)}
         className="absolute right-3 top-3 z-[1000] flex items-center gap-1.5 rounded-full border border-white/70 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md backdrop-blur hover:bg-white"
@@ -379,7 +414,7 @@ export default function MapView({
 
       {/* HUD compacto do ve├¡culo ÔÇö n├úo bloqueia o mapa (pointer-events s├│ no card) */}
       {hudVehicle && (
-        <div className="pointer-events-none absolute top-3 right-3 z-[1000] max-w-[min(18rem,calc(100%-1.5rem))]">
+        <div className="pointer-events-none absolute right-3 top-14 z-[1000] max-w-[min(18rem,calc(100%-1.5rem))]">
           <div className="pointer-events-auto rounded-xl border border-white/60 bg-slate-950/80 px-3 py-2 text-white shadow-lg backdrop-blur-md">
             <p className="font-mono text-sm font-bold tracking-wide">{hudVehicle.label}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-200">

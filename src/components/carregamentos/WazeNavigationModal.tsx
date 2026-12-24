@@ -126,6 +126,7 @@ export function WazeNavigationModal({
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
+  const lastHeadingPosition = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const lastRouteRequest = useRef<{
     lat: number;
     lng: number;
@@ -141,6 +142,7 @@ export function WazeNavigationModal({
       setStreet(null);
       setSpeedKmh(null);
       setHeading(null);
+      lastHeadingPosition.current = null;
       return;
     }
     if (!navigator.geolocation) return;
@@ -156,8 +158,38 @@ export function WazeNavigationModal({
         if (coords.speed != null && coords.speed >= 0) {
           setSpeedKmh(Math.round(coords.speed * 3.6));
         }
-        if (coords.heading != null && Number.isFinite(coords.heading)) {
-          setHeading(coords.heading);
+        const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
+        const gpsSpeed = coords.speed ?? 0;
+
+        if (
+          accuracy <= 50 &&
+          coords.heading != null &&
+          Number.isFinite(coords.heading) &&
+          gpsSpeed > 0.7
+        ) {
+          setHeading((coords.heading + 360) % 360);
+        } else if (accuracy <= 50 && lastHeadingPosition.current) {
+          const previous = lastHeadingPosition.current;
+          const elapsed = Date.now() - previous.at;
+          const latScale = 111320;
+          const lngScale = 111320 * Math.cos((next.lat * Math.PI) / 180);
+
+          const movedMeters = Math.hypot(
+            (next.lat - previous.lat) * latScale,
+            (next.lng - previous.lng) * lngScale,
+          );
+
+          if (movedMeters >= 8 && elapsed <= 15000) {
+            setHeading(haversineHeading(previous, next));
+          }
+        }
+
+        if (accuracy <= 50) {
+          lastHeadingPosition.current = {
+            lat: next.lat,
+            lng: next.lng,
+            at: Date.now(),
+          };
         }
 
         if (started) onLocationChange(next);
@@ -205,9 +237,7 @@ export function WazeNavigationModal({
     customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
 
   const computedHeading = useMemo(() => {
-    if (heading != null) return heading;
-    if (position && destination) return haversineHeading(position, destination);
-    return null;
+    return heading;
   }, [heading, position, destination]);
 
   const previewPoints: MapPoint[] = useMemo(

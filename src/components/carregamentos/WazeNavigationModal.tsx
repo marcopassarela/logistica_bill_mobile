@@ -1,12 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, MapPin, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MapPoint, MapVehicle } from "@/components/map/MapView";
 
+import { fetchDrivingRoute } from "@/lib/routing";
 const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false });
 
 type Coordinate = { lat: number; lng: number } | null;
@@ -124,6 +125,14 @@ export function WazeNavigationModal({
   const [street, setStreet] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
+  const lastRouteRequest = useRef<{
+    lat: number;
+    lng: number;
+    at: number;
+    destinationLat: number;
+    destinationLng: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -237,13 +246,71 @@ export function WazeNavigationModal({
     [position?.lat, position?.lng, placa, motorista, speedKmh, computedHeading, street],
   );
 
-  const routeGeometry: [number, number][] = useMemo(() => {
-    if (!position || !destination) return [];
-    return [
-      [position.lat, position.lng],
-      [destination.lat, destination.lng],
-    ];
-  }, [position?.lat, position?.lng, destination?.lat, destination?.lng]);
+  useEffect(() => {
+    if (!open || !position || !destination) {
+      if (!open) {
+        setRouteGeometry([]);
+        lastRouteRequest.current = null;
+      }
+      return;
+    }
+
+    const last = lastRouteRequest.current;
+    const now = Date.now();
+
+    const sameDestination =
+      last?.destinationLat === destination.lat &&
+      last?.destinationLng === destination.lng;
+
+    const toRad = (value: number) => (value * Math.PI) / 180;
+    const previousLat = last?.lat ?? position.lat;
+    const previousLng = last?.lng ?? position.lng;
+    const dLat = toRad(position.lat - previousLat);
+    const dLng = toRad(position.lng - previousLng);
+
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(position.lat)) *
+        Math.cos(toRad(previousLat)) *
+        Math.sin(dLng / 2) ** 2;
+
+    const movedMeters =
+      6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    if (sameDestination && last && movedMeters < 100 && now - last.at < 30000) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const timer = window.setTimeout(async () => {
+      lastRouteRequest.current = {
+        lat: position.lat,
+        lng: position.lng,
+        at: Date.now(),
+        destinationLat: destination.lat,
+        destinationLng: destination.lng,
+      };
+
+      const result = await fetchDrivingRoute([
+        { lat: position.lat, lng: position.lng },
+        { lat: destination.lat, lng: destination.lng },
+      ]);
+
+      if (cancelled) return;
+
+      if (result?.geometry && result.geometry.length > 1) {
+        setRouteGeometry(result.geometry);
+      } else {
+        setRouteGeometry([]);
+      }
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, position?.lat, position?.lng, destination?.lat, destination?.lng]);
 
   if (!open || !item || typeof document === "undefined") return null;
 

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -30,23 +30,72 @@ type Props = {
 
 function parseCoordinates(value: string | null | undefined): Coordinate {
   if (!value) return null;
-  const normalized = value.trim().replace(/[()]/g, "");
-  const patterns = [
-    /^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]+\s*(-?\d+(?:[.,]\d+)?)\s*$/,
-    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
-    /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)/,
-    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+
+  const normalized = value.trim();
+
+  const candidates = [
+    normalized,
+    decodeURIComponent(normalized.replace(/\+/g, "%20")),
   ];
-  for (const pattern of patterns) {
-    const match = normalized.match(pattern);
-    if (!match) continue;
-    const lat = Number(match[1].replace(",", "."));
-    const lng = Number(match[2].replace(",", "."));
-    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+
+  for (const candidate of candidates) {
+    const patterns = [
+      /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+      /(?:[?&]|%3F|%26)(?:q|query|ll|center|destination|daddr)=(-?\d+(?:\.\d+)?)[,%+ ]+(-?\d+(?:\.\d+)?)/i,
+      /^\s*\(?(-?\d+(?:[.,]\d+)?)\s*[,;]\s*(-?\d+(?:[.,]\d+)?)\)?\s*$/,
+      /\/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)(?:[/?&]|$)/,
+    ];
+
+    for (const pattern of patterns) {
+      const match = candidate.match(pattern);
+      if (!match) continue;
+
+      const lat = Number(match[1].replace(",", "."));
+      const lng = Number(match[2].replace(",", "."));
+
+      if (
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180
+      ) {
+        return { lat, lng };
+      }
+    }
+
+    try {
+      const url = new URL(candidate);
+      for (const key of ["q", "query", "ll", "center", "destination", "daddr"]) {
+        const value = url.searchParams.get(key);
+        if (!value) continue;
+
+        const match = value.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);
+        if (!match) continue;
+
+        const lat = Number(match[1]);
+        const lng = Number(match[2]);
+
+        if (
+          Number.isFinite(lat) &&
+          Number.isFinite(lng) &&
+          lat >= -90 &&
+          lat <= 90 &&
+          lng >= -180 &&
+          lng <= 180
+        ) {
+          return { lat, lng };
+        }
+      }
+    } catch {
+      // O valor também pode ser uma coordenada ou trecho de URL.
+    }
   }
+
   return null;
 }
-
 export function WazeNavigationModal({ open, item, placa, motorista, customer, onStart, onCancel, onFinish, onClose }: Props) {
   const [position, setPosition] = useState<Coordinate>(null);
   const [started, setStarted] = useState(false);
@@ -68,7 +117,7 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
   }, [open]);
 
   const destination = customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
-  const center = started && destination ? destination : position ?? destination ?? { lat: -15.78, lng: -47.93 };
+  const center = position ?? destination ?? { lat: -15.78, lng: -47.93 };
   const wazeUrl = useMemo(
     () => `https://embed.waze.com/pt-BR/iframe?zoom=14&lat=${center.lat}&lon=${center.lng}&pin=1`,
     [center.lat, center.lng],
@@ -132,8 +181,8 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
             <CheckCircle2 className="mr-2 h-4 w-4" />Finalizar entrega
           </Button>
         </div>
-        {!destination && <div className="absolute left-3 top-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 shadow">Inclua as coordenadas ou o link do cliente para iniciar a navegação.</div>}
       </div>
     </div>
   ), document.body);
 }
+

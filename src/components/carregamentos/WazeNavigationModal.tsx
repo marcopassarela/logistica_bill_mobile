@@ -528,18 +528,18 @@ export function WazeNavigationModal({
     }
   }
 
-  async function handleClose() {
+  function handleClose() {
+    // Inicia o cancelamento sem bloquear o fechamento da tela.
     if (started) {
-      setBusy(true);
       try {
-        await onCancel();
-      } finally {
-        setBusy(false);
-        setStarted(false);
-        onClose();
+        void onCancel().catch(() => undefined);
+      } catch {
+        // O fechamento não deve depender da resposta do servidor.
       }
-      return;
     }
+
+    setBusy(false);
+    setStarted(false);
     onClose();
   }
 
@@ -580,7 +580,8 @@ export function WazeNavigationModal({
             hudVehicleKey="preview"
             navigationMode={Boolean(position)}
             followVehicleKey={position ? "preview" : undefined}
-            followZoom={started ? 18 : 16}
+            focusToken={started ? 1 : 0}
+            followZoom={started ? 19 : 16}
             height="100%"
           />
 

@@ -414,7 +414,7 @@ export default function MapView({
         <button
           type="button"
           onClick={() => setRecenterToken((value) => value + 1)}
-          className="absolute left-3 bottom-24 z-[1200] flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white text-slate-800 shadow-lg hover:bg-slate-100"
+          className="absolute left-3 bottom-40 z-[1200] flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white text-slate-800 shadow-lg hover:bg-slate-100"
           title="Recentralizar e acompanhar veículo"
           aria-label="Recentralizar veículo"
         >

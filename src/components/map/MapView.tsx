@@ -266,7 +266,7 @@ export default function MapView({
         center={center}
         zoom={navigationMode ? (followZoom ?? 16) : 8}
         scrollWheelZoom
-        rotate={true}
+        rotate={navigationMode}
         bearing={0}
         touchRotate={false}
         dragRotate={false}
@@ -418,12 +418,12 @@ export default function MapView({
           <div className="pointer-events-auto rounded-xl border border-white/60 bg-slate-950/80 px-3 py-2 text-white shadow-lg backdrop-blur-md">
             <p className="font-mono text-sm font-bold tracking-wide">{hudVehicle.label}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-200">
-              <span>
+              <span className="shrink-0">
                 {hudVehicle.speedKmh != null && Number.isFinite(hudVehicle.speedKmh)
                   ? `${Math.max(0, Math.round(hudVehicle.speedKmh))} km/h`
                   : "ÔÇö km/h"}
               </span>
-              <span className="truncate opacity-90">
+              <span className="min-w-0 flex-1 truncate opacity-90">
                 {hudVehicle.street?.trim() || "Rua n├úo identificada"}
               </span>
             </div>

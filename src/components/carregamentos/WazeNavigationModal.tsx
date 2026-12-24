@@ -157,9 +157,14 @@ export function WazeNavigationModal({
 
         if (coords.speed != null && coords.speed >= 0) {
           setSpeedKmh(Math.round(coords.speed * 3.6));
+        } else {
+          setSpeedKmh(null);
         }
+
         const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
         const gpsSpeed = coords.speed ?? 0;
+        const headingNow = Date.now();
+        const previous = lastHeadingPosition.current;
 
         if (
           accuracy <= 50 &&
@@ -167,29 +172,50 @@ export function WazeNavigationModal({
           Number.isFinite(coords.heading) &&
           gpsSpeed > 0.7
         ) {
+          // Prioriza o rumo real informado pelo GPS.
           setHeading((coords.heading + 360) % 360);
-        } else if (accuracy <= 50 && lastHeadingPosition.current) {
-          const previous = lastHeadingPosition.current;
-          const elapsed = Date.now() - previous.at;
-          const latScale = 111320;
-          const lngScale = 111320 * Math.cos((next.lat * Math.PI) / 180);
 
-          const movedMeters = Math.hypot(
-            (next.lat - previous.lat) * latScale,
-            (next.lng - previous.lng) * lngScale,
-          );
-
-          if (movedMeters >= 8 && elapsed <= 15000) {
-            setHeading(haversineHeading(previous, next));
-          }
-        }
-
-        if (accuracy <= 50) {
           lastHeadingPosition.current = {
             lat: next.lat,
             lng: next.lng,
-            at: Date.now(),
+            at: headingNow,
           };
+        } else if (accuracy <= 50) {
+          if (!previous) {
+            lastHeadingPosition.current = {
+              lat: next.lat,
+              lng: next.lng,
+              at: headingNow,
+            };
+          } else {
+            const elapsed = headingNow - previous.at;
+            const latScale = 111320;
+            const lngScale = 111320 * Math.cos((next.lat * Math.PI) / 180);
+
+            const movedMeters = Math.hypot(
+              (next.lat - previous.lat) * latScale,
+              (next.lng - previous.lng) * lngScale,
+            );
+
+            if (elapsed > 15000) {
+              // Reinicia a referencia se a leitura ficou muito antiga.
+              lastHeadingPosition.current = {
+                lat: next.lat,
+                lng: next.lng,
+                at: headingNow,
+              };
+            } else if (movedMeters >= 8) {
+              // Calcula o rumo pelo deslocamento acumulado.
+              setHeading(haversineHeading(previous, next));
+
+              // Atualiza a referencia somente depois do calculo.
+              lastHeadingPosition.current = {
+                lat: next.lat,
+                lng: next.lng,
+                at: headingNow,
+              };
+            }
+          }
         }
 
         if (started) onLocationChange(next);

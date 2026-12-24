@@ -1,0 +1,134 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { CheckCircle2, MapPin, Navigation, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+type Coordinate = { lat: number; lng: number } | null;
+
+type Item = {
+  id: string;
+  clienteNome?: string | null;
+  clienteCidade?: string | null;
+  clienteBairro?: string | null;
+  mapaUrl?: string | null;
+  mapaUrl2?: string | null;
+};
+
+type Props = {
+  open: boolean;
+  item: Item | null;
+  placa: string;
+  motorista: string;
+  customer: Coordinate;
+  onStart: (position: Coordinate) => Promise<boolean>;
+  onCancel: () => Promise<boolean>;
+  onFinish: () => void;
+  onClose: () => void;
+};
+
+function parseCoordinates(value: string | null | undefined): Coordinate {
+  if (!value) return null;
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (!match) continue;
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+  }
+  return null;
+}
+
+export function WazeNavigationModal({ open, item, placa, motorista, customer, onStart, onCancel, onFinish, onClose }: Props) {
+  const [position, setPosition] = useState<Coordinate>(null);
+  const [started, setStarted] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setStarted(false);
+      setBusy(false);
+      return;
+    }
+    if (!navigator.geolocation) return;
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => setPosition({ lat: coords.latitude, lng: coords.longitude }),
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+    );
+    return () => navigator.geolocation.clearWatch(watch);
+  }, [open]);
+
+  const destination = customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
+  const center = position ?? destination ?? { lat: -15.78, lng: -47.93 };
+  const wazeUrl = useMemo(
+    () => `https://embed.waze.com/pt-BR/iframe?zoom=14&lat=${center.lat}&lon=${center.lng}&pin=1`,
+    [center.lat, center.lng],
+  );
+
+  if (!open || !item) return null;
+
+  async function handleStart() {
+    setBusy(true);
+    try {
+      const ok = await onStart(position);
+      if (ok) {
+        setStarted(true);
+        if (destination) {
+          const deepLink = `https://www.waze.com/ul?ll=${destination.lat}%2C${destination.lng}&navigate=yes`;
+          window.open(deepLink, "_blank", "noopener,noreferrer");
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancel() {
+    setBusy(true);
+    try {
+      if (await onCancel()) setStarted(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col bg-slate-950">
+      <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">Waze · {item.clienteNome || "Cliente"}</p>
+          <p className="truncate text-xs text-slate-300">{placa} · {motorista} · {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" · ") || "Destino informado"}</p>
+        </div>
+        <Button type="button" variant="ghost" size="icon" className="shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="Fechar Waze">
+          <X className="h-5 w-5" />
+        </Button>
+      </div>
+
+      <div className="relative min-h-0 flex-1">
+        <iframe title="Waze Live Map" src={wazeUrl} className="absolute inset-0 h-full w-full border-0" loading="eager" allow="geolocation" />
+        <div className="absolute bottom-4 left-1/2 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/40 bg-white/95 p-2 shadow-2xl backdrop-blur">
+          {!started ? (
+            <Button type="button" className="h-11 flex-1 bg-blue-700 text-white hover:bg-blue-800" onClick={() => void handleStart()} disabled={busy}>
+              <Navigation className="mr-2 h-4 w-4" />{busy ? "Iniciando..." : "Iniciar rota"}
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" className="h-11 flex-1 border-amber-500 text-amber-700 hover:bg-amber-50" onClick={() => void handleCancel()} disabled={busy}>
+              <X className="mr-2 h-4 w-4" />{busy ? "Cancelando..." : "Cancelar"}
+            </Button>
+          )}
+          <Button type="button" className="h-11 flex-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={onFinish}>
+            <CheckCircle2 className="mr-2 h-4 w-4" />Finalizar entrega
+          </Button>
+        </div>
+        {!destination && <div className="absolute left-3 top-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 shadow">Inclua as coordenadas ou o link do cliente para iniciar a navegação.</div>}
+        <div className="pointer-events-none absolute right-3 top-3 rounded-lg bg-white/90 px-3 py-2 text-xs text-slate-700 shadow"><MapPin className="mr-1 inline h-3.5 w-3.5" />GPS do motorista: {position ? "ativo" : "aguardando"}</div>
+      </div>
+    </div>
+  );
+}

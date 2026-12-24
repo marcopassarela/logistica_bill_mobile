@@ -4,9 +4,9 @@ import { createClientId } from "@/lib/client-id";
 
 import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
+import { WazeNavigationModal } from "@/components/carregamentos/WazeNavigationModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { ScreenAssembly } from "@/components/layout/ScreenAssembly";
 import { RecordListSkeleton } from "@/components/layout/PageSkeletons";
@@ -193,7 +193,6 @@ function num(v: number | string | null | undefined) {
 
 export default function CarregamentosPage() {
   const { can, role, funcionarioId } = useUserAccess();
-  const router = useRouter();
   const podeCriar = can("carregamentos.criar");
   const podeEditar = can("carregamentos.editar");
   const podeExcluir = can("carregamentos.excluir");
@@ -206,6 +205,7 @@ export default function CarregamentosPage() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
   const [lista, setLista] = useState<Carregamento[]>([]);
   const [entregaTarget, setEntregaTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
+  const [wazeTarget, setWazeTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
   const [carregamentosPendentes, setCarregamentosPendentes] = useState<Set<string>>(new Set());
   const listaAbortRef = useRef<AbortController | null>(null);
   const listaRequestRef = useRef(0);
@@ -1169,6 +1169,50 @@ async function confirmDeleteItem(password: string) {
   return true;
 }
 
+  async function executarAcaoRota(
+    target: { carregamento: Carregamento; item: Carregamento["itens"][number] },
+    action: "iniciar" | "cancelar",
+  ) {
+    const rotasResponse = await fetch(`/api/rotas?monitoramento=true&carregamentoId=${encodeURIComponent(target.carregamento.id)}`, { cache: "no-store" });
+    if (!rotasResponse.ok) throw new Error("Não foi possível localizar a rota deste carregamento.");
+    const rotas = await rotasResponse.json() as Array<{ id: string; carregamentoId: string }>;
+    const rota = rotas.find((item) => item.carregamentoId === target.carregamento.id) ?? rotas[0];
+    if (!rota) throw new Error("Este carregamento ainda não possui uma rota operacional.");
+
+    const response = await fetch(`/api/rotas/${encodeURIComponent(rota.id)}/pontos/${encodeURIComponent(target.item.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Não foi possível ${action === "iniciar" ? "iniciar" : "cancelar"} o trajeto.`);
+    window.dispatchEvent(new CustomEvent("logistica:data-changed", { detail: { modules: ["rotas", "carregamentos"] } }));
+    return true;
+  }
+
+  async function iniciarWaze(position: { lat: number; lng: number } | null) {
+    if (!wazeTarget) return false;
+    void position;
+    try {
+      await executarAcaoRota(wazeTarget, "iniciar");
+      return true;
+    } catch (error) {
+      setMsg({ type: "err", text: error instanceof Error ? error.message : "Não foi possível iniciar o trajeto." });
+      return false;
+    }
+  }
+
+  async function cancelarWaze() {
+    if (!wazeTarget) return false;
+    try {
+      await executarAcaoRota(wazeTarget, "cancelar");
+      return true;
+    } catch (error) {
+      setMsg({ type: "err", text: error instanceof Error ? error.message : "Não foi possível cancelar o trajeto." });
+      return false;
+    }
+  }
+
   function textoParada(item: Carregamento["itens"][number]) {
     return [item.clienteBairro, item.clienteCidade].filter(Boolean).join(", ") || item.mapaUrl || "";
   }
@@ -1754,7 +1798,7 @@ async function confirmDeleteItem(password: string) {
                                 {(it.mapaUrl?.trim() || it.mapaUrl2?.trim()) && <button
                                   type="button"
                                   className="col-span-2 flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
-                                  onClick={() => router.push(`/rotas?carregamentoId=${encodeURIComponent(c.id)}&itemId=${encodeURIComponent(it.id)}`)}
+                                  onClick={() => setWazeTarget({ carregamento: c, item: it })}
                                 >
                                   <MapPin className="h-4 w-4 shrink-0" />
                                   Localização
@@ -2042,6 +2086,21 @@ async function confirmDeleteItem(password: string) {
           </section>
         </div>
       ), document.body)}
+
+      <WazeNavigationModal
+        open={Boolean(wazeTarget)}
+        item={wazeTarget?.item ?? null}
+        placa={wazeTarget?.carregamento.caminhao.placa ?? "—"}
+        motorista={wazeTarget?.carregamento.motorista?.nome ?? "Motorista não informado"}
+        customer={null}
+        onStart={iniciarWaze}
+        onCancel={cancelarWaze}
+        onFinish={() => {
+          if (wazeTarget) setEntregaTarget(wazeTarget);
+          setWazeTarget(null);
+        }}
+        onClose={() => setWazeTarget(null)}
+      />
 
       <ConfirmarEntregaModal
   open={Boolean(entregaTarget)}

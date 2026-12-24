@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, MapPin, Navigation, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { CheckCircle2, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 type Coordinate = { lat: number; lng: number } | null;
@@ -29,17 +30,19 @@ type Props = {
 
 function parseCoordinates(value: string | null | undefined): Coordinate {
   if (!value) return null;
+  const normalized = value.trim().replace(/[()]/g, "");
   const patterns = [
+    /^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]+\s*(-?\d+(?:[.,]\d+)?)\s*$/,
     /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
     /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?)[,%20]+(-?\d+(?:\.\d+)?)/,
     /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
   ];
   for (const pattern of patterns) {
-    const match = value.match(pattern);
+    const match = normalized.match(pattern);
     if (!match) continue;
-    const lat = Number(match[1]);
-    const lng = Number(match[2]);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+    const lat = Number(match[1].replace(",", "."));
+    const lng = Number(match[2].replace(",", "."));
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
   }
   return null;
 }
@@ -65,24 +68,27 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
   }, [open]);
 
   const destination = customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
-  const center = position ?? destination ?? { lat: -15.78, lng: -47.93 };
+  const center = started && destination ? destination : position ?? destination ?? { lat: -15.78, lng: -47.93 };
   const wazeUrl = useMemo(
     () => `https://embed.waze.com/pt-BR/iframe?zoom=14&lat=${center.lat}&lon=${center.lng}&pin=1`,
     [center.lat, center.lng],
   );
 
-  if (!open || !item) return null;
+  if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
+    // Abrir a navegação de forma síncrona preserva a permissão do clique
+    // mesmo em navegadores que bloqueiam popups após um await.
+    const navigationWindow = destination
+      ? window.open(`https://www.waze.com/ul?ll=${destination.lat}%2C${destination.lng}&navigate=yes`, "_blank", "noopener,noreferrer")
+      : null;
     setBusy(true);
     try {
       const ok = await onStart(position);
       if (ok) {
         setStarted(true);
-        if (destination) {
-          const deepLink = `https://www.waze.com/ul?ll=${destination.lat}%2C${destination.lng}&navigate=yes`;
-          window.open(deepLink, "_blank", "noopener,noreferrer");
-        }
+      } else if (navigationWindow) {
+        navigationWindow.close();
       }
     } finally {
       setBusy(false);
@@ -98,7 +104,7 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
     }
   }
 
-  return (
+  return createPortal((
     <div className="fixed inset-0 z-[100] flex h-[100dvh] w-screen flex-col bg-slate-950">
       <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
         <div className="min-w-0">
@@ -127,8 +133,7 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
           </Button>
         </div>
         {!destination && <div className="absolute left-3 top-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 shadow">Inclua as coordenadas ou o link do cliente para iniciar a navegação.</div>}
-        <div className="pointer-events-none absolute right-3 top-3 rounded-lg bg-white/90 px-3 py-2 text-xs text-slate-700 shadow"><MapPin className="mr-1 inline h-3.5 w-3.5" />GPS do motorista: {position ? "ativo" : "aguardando"}</div>
       </div>
     </div>
-  );
+  ), document.body);
 }

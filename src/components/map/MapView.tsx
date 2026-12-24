@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import "@tomickigrzegorz/leaflet-rotate";
 import L from "leaflet";
 import { Layers, Satellite } from "lucide-react";
 
@@ -35,8 +36,7 @@ function makeTruckIcon(heading?: number | null) {
 }
 
 /** Seta de navegação limpa (sem ponto preto no meio), rotaciona com o heading. */
-function makeArrowIcon(heading?: number | null) {
-  const rotation = Number.isFinite(heading as number) ? Number(heading) : 0;
+function makeArrowIcon(_heading?: number | null) {
   const svg = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
       <defs>
@@ -44,7 +44,7 @@ function makeArrowIcon(heading?: number | null) {
           <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#000" flood-opacity="0.4"/>
         </filter>
       </defs>
-      <g transform="rotate(${rotation} 24 24)" filter="url(#sh)">
+      <g filter="url(#sh)">
         <path d="M24 5 L40 40 L24 32 L8 40 Z" fill="#33ccff" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
       </g>
     </svg>`
@@ -56,7 +56,6 @@ function makeArrowIcon(heading?: number | null) {
     iconAnchor: [24, 24],
   });
 }
-
 export type MapPoint = {
   key?: string;
   lat: number;
@@ -137,11 +136,21 @@ function NavigationFollow({
   }, [map, invalidateToken]);
 
   useEffect(() => {
-    if (!vehicle) return;
+    if (!vehicle) {
+      map.stopHeadingUp();
+      return;
+    }
 
     const center: [number, number] = [vehicle.lat, vehicle.lng];
     const positionKey = `${vehicle.lat.toFixed(6)},${vehicle.lng.toFixed(6)}`;
     const shouldFocus = lastFocus.current !== focusToken;
+
+    if (Number.isFinite(vehicle.heading)) {
+      map.setHeading(vehicle.heading as number, {
+        ease: 0.18,
+        deadzone: 1.2,
+      });
+    }
 
     if (shouldFocus) {
       map.flyTo(center, followZoom ?? 16, { animate: true, duration: 0.7 });
@@ -151,11 +160,16 @@ function NavigationFollow({
     }
 
     lastPosition.current = positionKey;
-  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, focusToken, followZoom]);
+  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, vehicle?.heading, focusToken, followZoom]);
+
+  useEffect(() => {
+    return () => {
+      map.stopHeadingUp();
+    };
+  }, [map]);
 
   return null;
 }
-
 function MapClickHandler({
   enabled,
   onMapClick,
@@ -247,6 +261,11 @@ export default function MapView({
       <MapContainer
         center={center}
         zoom={navigationMode ? (followZoom ?? 16) : 8}
+        maxZoom={22}
+        rotate={navigationMode}
+        dragRotate={false}
+        shiftKeyRotate={false}
+        touchRotate={false}
         scrollWheelZoom
         style={{ height: "100%", width: "100%" }}
       >
@@ -379,10 +398,10 @@ export default function MapView({
 
       {/* HUD compacto do veículo — não bloqueia o mapa (pointer-events só no card) */}
       {hudVehicle && (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[1000] max-w-[min(18rem,calc(100%-1.5rem))]">
-          <div className="pointer-events-auto rounded-xl border border-white/60 bg-slate-950/80 px-3 py-2 text-white shadow-lg backdrop-blur-md">
-            <p className="font-mono text-sm font-bold tracking-wide">{hudVehicle.label}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-200">
+        <div className="pointer-events-none absolute left-3 top-3 z-[1050] max-w-[min(15rem,calc(100%-5rem))]">
+          <div className="pointer-events-auto rounded-lg border border-white/40 bg-slate-950/90 px-2.5 py-1.5 text-white shadow-lg backdrop-blur-md">
+            <p className="font-mono text-xs font-bold tracking-wide">{hudVehicle.label}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-200">
               <span>
                 {hudVehicle.speedKmh != null && Number.isFinite(hudVehicle.speedKmh)
                   ? `${Math.max(0, Math.round(hudVehicle.speedKmh))} km/h`

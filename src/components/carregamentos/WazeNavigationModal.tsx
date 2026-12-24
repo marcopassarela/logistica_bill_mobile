@@ -395,7 +395,7 @@ export function WazeNavigationModal({
             </div>
           )}
 
-          <div className="absolute bottom-4 left-1/2 z-[1000] flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/40 bg-white/95 p-2 shadow-2xl backdrop-blur">
+          <div className="absolute bottom-4 left-1/2 z-[1100] flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/20 bg-slate-950/95 p-2 shadow-2xl backdrop-blur">
             {!started ? (
               <Button
                 type="button"

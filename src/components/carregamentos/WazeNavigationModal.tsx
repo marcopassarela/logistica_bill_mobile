@@ -641,18 +641,19 @@ export function WazeNavigationModal({
   }
 
   function handleClose() {
-    // Inicia o cancelamento sem bloquear o fechamento da tela.
-    if (started) {
-      try {
-        void onCancel().catch(() => undefined);
-      } catch {
-        // O fechamento não deve depender da resposta do servidor.
-      }
-    }
+    const shouldCancelRoute = started;
 
     setBusy(false);
     setStarted(false);
+
+    // Fecha e desmonta o mapa antes de iniciar a requisição.
     onClose();
+
+    if (shouldCancelRoute) {
+      void Promise.resolve()
+        .then(() => onCancel())
+        .catch(() => undefined);
+    }
   }
 
   return createPortal(
@@ -690,8 +691,8 @@ export function WazeNavigationModal({
             vehicleIconStyle="arrow"
             showVehicleHud
             hudVehicleKey="preview"
-            navigationMode={Boolean(position)}
-            followVehicleKey={position ? "preview" : undefined}
+            navigationMode
+            followVehicleKey="preview"
             focusToken={started ? 1 : 0}
             followZoom={started ? 17 : 16}
             height="100%"

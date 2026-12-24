@@ -176,8 +176,17 @@ function NavigationFollow({
 
   useEffect(() => {
     return () => {
-      map.setHeading(null);
-      map.setBearing(0);
+      try {
+        map.setHeading(null);
+      } catch {
+        // O mapa pode já estar em processo de desmontagem.
+      }
+
+      try {
+        map.setBearing(0);
+      } catch {
+        // Evita que a limpeza da rotação interrompa o fechamento.
+      }
     };
   }, [map]);
 
@@ -401,7 +410,7 @@ export default function MapView({
       </MapContainer>
 
       {/* Toggle mapa / sat├®lite ÔÇö canto superior direito, compacto */}
-            {navigationMode && followVehicleKey && (
+            {navigationMode && (
         <button
           type="button"
           onClick={() => setRecenterToken((value) => value + 1)}

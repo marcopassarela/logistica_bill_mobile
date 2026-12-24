@@ -130,8 +130,50 @@ function NavigationFollow({
   const map = useMap();
   const lastFocus = useRef<number | undefined>(undefined);
   const lastPosition = useRef<string | null>(null);
+  const manualInteractionUntil = useRef(0);
 
   const vehicle = vehicles.find((item) => item.key === followVehicleKey);
+
+  useEffect(() => {
+    const container = map.getContainer();
+
+    const beginManualInteraction = () => {
+      manualInteractionUntil.current = Date.now() + 6000;
+
+      // Interrompe movimentos automaticos para liberar o toque.
+      map.stop();
+
+      try {
+        map.setHeading(null);
+      } catch {
+        // Mantem a navegacao disponivel mesmo sem suporte a rotacao.
+      }
+    };
+
+    const endManualInteraction = () => {
+      manualInteractionUntil.current = Date.now() + 5000;
+    };
+
+    container.addEventListener("pointerdown", beginManualInteraction, { passive: true });
+    container.addEventListener("touchstart", beginManualInteraction, { passive: true });
+    container.addEventListener("wheel", beginManualInteraction, { passive: true });
+
+    window.addEventListener("pointerup", endManualInteraction, { passive: true });
+    window.addEventListener("pointercancel", endManualInteraction, { passive: true });
+    window.addEventListener("touchend", endManualInteraction, { passive: true });
+    window.addEventListener("touchcancel", endManualInteraction, { passive: true });
+
+    return () => {
+      container.removeEventListener("pointerdown", beginManualInteraction);
+      container.removeEventListener("touchstart", beginManualInteraction);
+      container.removeEventListener("wheel", beginManualInteraction);
+
+      window.removeEventListener("pointerup", endManualInteraction);
+      window.removeEventListener("pointercancel", endManualInteraction);
+      window.removeEventListener("touchend", endManualInteraction);
+      window.removeEventListener("touchcancel", endManualInteraction);
+    };
+  }, [map]);
 
   useEffect(() => {
     map.invalidateSize({ pan: false });
@@ -144,8 +186,12 @@ function NavigationFollow({
     const positionKey = `${vehicle.lat.toFixed(6)},${vehicle.lng.toFixed(6)}`;
     const shouldFocus = lastFocus.current !== focusToken;
 
+    // O botao de alvo continua tendo prioridade para recentralizar.
     if (shouldFocus) {
-      map.flyTo(center, followZoom ?? 16, { animate: true, duration: 0.7 });
+      map.flyTo(center, followZoom ?? 16, {
+        animate: true,
+        duration: 0.7,
+      });
       lastFocus.current = focusToken;
     } else if (lastPosition.current !== positionKey) {
       const previousPosition = lastPosition.current?.split(",").map(Number);
@@ -157,7 +203,8 @@ function NavigationFollow({
             )
           : Infinity;
 
-      if (movedMeters >= 4) {
+      // Nao disputa o controle do mapa enquanto o usuario interage.
+      if (Date.now() >= manualInteractionUntil.current && movedMeters >= 4) {
         map.panTo(center, { animate: true, duration: 0.8 });
       }
     }
@@ -171,6 +218,9 @@ function NavigationFollow({
       return;
     }
 
+    // Suspende a bussola durante gestos, zoom e arrasto manual.
+    if (Date.now() < manualInteractionUntil.current) return;
+
     map.setHeading(vehicle.heading, { ease: 0.18, deadzone: 1 });
   }, [map, vehicle?.key, vehicle?.heading]);
 
@@ -179,20 +229,19 @@ function NavigationFollow({
       try {
         map.setHeading(null);
       } catch {
-        // O mapa pode já estar em processo de desmontagem.
+        // O mapa pode ja estar em processo de desmontagem.
       }
 
       try {
         map.setBearing(0);
       } catch {
-        // Evita que a limpeza da rotação interrompa o fechamento.
+        // Evita interromper o fechamento da navegacao.
       }
     };
   }, [map]);
 
   return null;
 }
-
 function MapClickHandler({
   enabled,
   onMapClick,
@@ -414,7 +463,7 @@ export default function MapView({
         <button
           type="button"
           onClick={() => setRecenterToken((value) => value + 1)}
-          className="absolute left-3 bottom-40 z-[1200] flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white text-slate-800 shadow-lg hover:bg-slate-100"
+          className="absolute left-3 bottom-44 z-[1200] flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white text-slate-800 shadow-lg hover:bg-slate-100"
           title="Recentralizar e acompanhar veículo"
           aria-label="Recentralizar veículo"
         >

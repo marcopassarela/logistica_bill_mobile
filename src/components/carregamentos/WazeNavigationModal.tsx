@@ -122,6 +122,8 @@ export function WazeNavigationModal({
   const [position, setPosition] = useState<Coordinate>(null);
   const [speedKmh, setSpeedKmh] = useState<number | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  const [compassHeading, setCompassHeading] = useState<number | null>(null);
+  const [compassEnabled, setCompassEnabled] = useState(false);
   const [street, setStreet] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -136,12 +138,62 @@ export function WazeNavigationModal({
   } | null>(null);
 
   useEffect(() => {
+    if (!open || !started || !compassEnabled) return;
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+      const sensor = event as DeviceOrientationEvent & {
+        webkitCompassHeading?: number;
+      };
+
+      let nextHeading: number | null = null;
+
+      // Safari / iPhone: rumo magnetico fornecido pelo proprio aparelho.
+      if (
+        typeof sensor.webkitCompassHeading === "number" &&
+        Number.isFinite(sensor.webkitCompassHeading)
+      ) {
+        nextHeading = sensor.webkitCompassHeading;
+      } else if (
+        event.absolute &&
+        event.alpha != null &&
+        Number.isFinite(event.alpha)
+      ) {
+        // Outros navegadores: orientacao absoluta do dispositivo.
+        nextHeading = (360 - event.alpha + 360) % 360;
+      }
+
+      if (nextHeading != null) {
+        setCompassHeading((nextHeading + 360) % 360);
+      }
+    };
+
+    window.addEventListener("deviceorientation", handleOrientation, true);
+
+    // Alguns navegadores Android disponibilizam este evento absoluto.
+    window.addEventListener(
+      "deviceorientationabsolute",
+      handleOrientation as EventListener,
+      true,
+    );
+
+    return () => {
+      window.removeEventListener("deviceorientation", handleOrientation, true);
+      window.removeEventListener(
+        "deviceorientationabsolute",
+        handleOrientation as EventListener,
+        true,
+      );
+    };
+  }, [open, started, compassEnabled]);
+  useEffect(() => {
     if (!open) {
       setStarted(false);
       setBusy(false);
       setStreet(null);
       setSpeedKmh(null);
       setHeading(null);
+      setCompassHeading(null);
+      setCompassEnabled(false);
       lastHeadingPosition.current = null;
       return;
     }
@@ -263,8 +315,9 @@ export function WazeNavigationModal({
     customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
 
   const computedHeading = useMemo(() => {
-    return heading;
-  }, [heading, position, destination]);
+    // Durante a navegacao, a bussola tem prioridade sobre o rumo do GPS.
+    return started && compassHeading != null ? compassHeading : heading;
+  }, [started, compassHeading, heading]);
 
   const previewPoints: MapPoint[] = useMemo(
     () =>
@@ -372,9 +425,40 @@ export function WazeNavigationModal({
 
   async function handleStart() {
     setBusy(true);
+
     try {
+      let permissionGranted = true;
+
+      // iOS exige que a permissao seja solicitada durante o clique.
+      const orientationApi = window as Window & {
+        DeviceOrientationEvent?: {
+          requestPermission?: () => Promise<string>;
+        };
+      };
+
+      const requestPermission =
+        orientationApi.DeviceOrientationEvent?.requestPermission;
+
+      if (requestPermission) {
+        try {
+          const permission = await requestPermission.call(
+            orientationApi.DeviceOrientationEvent,
+          );
+          permissionGranted = permission === "granted";
+        } catch {
+          permissionGranted = false;
+        }
+      }
+
+      setCompassEnabled(permissionGranted);
+
       const ok = await onStart(position);
-      if (ok) setStarted(true);
+
+      if (ok) {
+        setStarted(true);
+      } else {
+        setCompassEnabled(false);
+      }
     } finally {
       setBusy(false);
     }

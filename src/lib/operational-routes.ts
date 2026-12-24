@@ -16,6 +16,10 @@ export type OperationalPoint = {
   rotaConcluidaEm: Date | null;
   rotaEtaMin: number | null;
   entregue: boolean;
+  descricaoLivre?: string | null;
+  ordemServico?: string | null;
+  clienteTelefone?: string | null;
+  adicionais?: { id: string; descricao: string }[];
 };
 
 export function parseCoordinatesFromLocation(value: string | null | undefined) {
@@ -91,6 +95,8 @@ export function itemToOperationalPoint(item: {
   id: string; ordem: number; clienteNome: string | null; clienteCidade: string | null; clienteBairro: string | null;
   mapaUrl: string | null; mapaUrl2: string | null; rotaStatus: string; rotaIniciadaEm: Date | null;
   rotaCanceladaEm: Date | null; rotaConcluidaEm: Date | null; rotaEtaMin: number | null; entregue: boolean;
+  descricaoLivre?: string | null; ordemServico?: string | null; clienteTelefone?: string | null;
+  adicionais?: { id: string; descricao: string }[];
 }): OperationalPoint {
   const primary = parseCoordinatesFromLocation(item.mapaUrl) ?? parseCoordinatesFromLocation(item.mapaUrl2);
   const endereco = [item.clienteBairro, item.clienteCidade].filter(Boolean).join(", ") || item.mapaUrl || item.mapaUrl2 || null;
@@ -109,5 +115,9 @@ export function itemToOperationalPoint(item: {
     rotaConcluidaEm: item.rotaConcluidaEm,
     rotaEtaMin: item.rotaEtaMin,
     entregue: item.entregue,
+    descricaoLivre: item.descricaoLivre ?? null,
+    ordemServico: item.ordemServico ?? null,
+    clienteTelefone: item.clienteTelefone ?? null,
+    adicionais: item.adicionais ?? [],
   };
 }

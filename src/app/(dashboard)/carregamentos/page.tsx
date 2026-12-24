@@ -1236,8 +1236,7 @@ async function confirmDeleteItem(password: string) {
   async function iniciarWaze(position: { lat: number; lng: number } | null) {
     if (!wazeTarget) return false;
     try {
-      // Marca o ponto como em rota no backend e mantém o modal aberto.
-      // O Waze nativo/web é aberto pelo próprio WazeNavigationModal via deep link.
+      // Marca o ponto como em rota no backend e mantém o modal de navegação (OSM) aberto.
       const rotaId = await executarAcaoRota(wazeTarget, "iniciar", position);
       setWazeRouteId(rotaId);
       ultimaAtualizacaoGpsRef.current = Date.now();

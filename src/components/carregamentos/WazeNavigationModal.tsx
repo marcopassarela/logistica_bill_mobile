@@ -1,9 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, ExternalLink, MapPin, Navigation, X } from "lucide-react";
+import { CheckCircle2, MapPin, Navigation, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { MapPoint, MapVehicle } from "@/components/map/MapView";
+
+const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false });
 
 type Coordinate = { lat: number; lng: number } | null;
 
@@ -33,11 +37,7 @@ function parseCoordinates(value: string | null | undefined): Coordinate {
   if (!value) return null;
 
   const normalized = value.trim();
-
-  const candidates = [
-    normalized,
-    decodeURIComponent(normalized.replace(/\+/g, "%20")),
-  ];
+  const candidates = [normalized, decodeURIComponent(normalized.replace(/\+/g, "%20"))];
 
   for (const candidate of candidates) {
     const patterns = [
@@ -51,10 +51,8 @@ function parseCoordinates(value: string | null | undefined): Coordinate {
     for (const pattern of patterns) {
       const match = candidate.match(pattern);
       if (!match) continue;
-
       const lat = Number(match[1].replace(",", "."));
       const lng = Number(match[2].replace(",", "."));
-
       if (
         Number.isFinite(lat) &&
         Number.isFinite(lng) &&
@@ -72,13 +70,10 @@ function parseCoordinates(value: string | null | undefined): Coordinate {
       for (const key of ["q", "query", "ll", "center", "destination", "daddr"]) {
         const value = url.searchParams.get(key);
         if (!value) continue;
-
         const match = value.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);
         if (!match) continue;
-
         const lat = Number(match[1]);
         const lng = Number(match[2]);
-
         if (
           Number.isFinite(lat) &&
           Number.isFinite(lng) &&
@@ -91,39 +86,24 @@ function parseCoordinates(value: string | null | undefined): Coordinate {
         }
       }
     } catch {
-      // O valor também pode ser uma coordenada ou trecho de URL.
+      // ignore
     }
   }
 
   return null;
 }
 
-/** Deep link oficial do Waze para navegação até as coordenadas do cliente. */
-function buildWazeNavigateUrl(destination: { lat: number; lng: number }) {
-  const ll = `${destination.lat},${destination.lng}`;
-  return {
-    app: `waze://?ll=${encodeURIComponent(ll)}&navigate=yes`,
-    web: `https://waze.com/ul?ll=${encodeURIComponent(ll)}&navigate=yes&zoom=17`,
-  };
-}
-
-function openWazeNavigation(destination: { lat: number; lng: number }) {
-  const { app, web } = buildWazeNavigateUrl(destination);
-
-  // Tenta abrir o app; se falhar (desktop / sem app), usa o link web.
-  const iframe = document.createElement("iframe");
-  iframe.style.display = "none";
-  iframe.src = app;
-  document.body.appendChild(iframe);
-
-  window.setTimeout(() => {
-    try {
-      document.body.removeChild(iframe);
-    } catch {
-      // ignore
-    }
-    window.open(web, "_blank", "noopener,noreferrer");
-  }, 800);
+function haversineHeading(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLng = toRad(to.lng - from.lng);
+  const lat1 = toRad(from.lat);
+  const lat2 = toRad(to.lat);
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 export function WazeNavigationModal({
@@ -139,6 +119,9 @@ export function WazeNavigationModal({
   onClose,
 }: Props) {
   const [position, setPosition] = useState<Coordinate>(null);
+  const [speedKmh, setSpeedKmh] = useState<number | null>(null);
+  const [heading, setHeading] = useState<number | null>(null);
+  const [street, setStreet] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -146,51 +129,129 @@ export function WazeNavigationModal({
     if (!open) {
       setStarted(false);
       setBusy(false);
+      setStreet(null);
+      setSpeedKmh(null);
+      setHeading(null);
       return;
     }
     if (!navigator.geolocation) return;
+
+    let lastReverse = 0;
+    let lastPos: { lat: number; lng: number } | null = null;
+
     const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        const nextPosition = { lat: coords.latitude, lng: coords.longitude };
-        setPosition(nextPosition);
-        if (started) onLocationChange(nextPosition);
+      async ({ coords }) => {
+        const next = { lat: coords.latitude, lng: coords.longitude };
+        setPosition(next);
+
+        if (coords.speed != null && coords.speed >= 0) {
+          setSpeedKmh(Math.round(coords.speed * 3.6));
+        }
+        if (coords.heading != null && Number.isFinite(coords.heading)) {
+          setHeading(coords.heading);
+        }
+
+        if (started) onLocationChange(next);
+
+        const now = Date.now();
+        const moved =
+          !lastPos ||
+          Math.abs(lastPos.lat - next.lat) > 0.0002 ||
+          Math.abs(lastPos.lng - next.lng) > 0.0002;
+        if (moved && now - lastReverse > 20000) {
+          lastReverse = now;
+          lastPos = next;
+          try {
+            const url = new URL("https://nominatim.openstreetmap.org/reverse");
+            url.searchParams.set("format", "jsonv2");
+            url.searchParams.set("lat", String(next.lat));
+            url.searchParams.set("lon", String(next.lng));
+            url.searchParams.set("zoom", "18");
+            url.searchParams.set("addressdetails", "1");
+            const res = await fetch(url.toString(), {
+              headers: { Accept: "application/json" },
+              signal: AbortSignal.timeout(6000),
+            });
+            if (!res.ok) return;
+            const data = (await res.json()) as {
+              address?: { road?: string; pedestrian?: string; suburb?: string; neighbourhood?: string };
+              name?: string;
+            };
+            const road = data.address?.road || data.address?.pedestrian || data.name;
+            const area = data.address?.suburb || data.address?.neighbourhood;
+            setStreet(road && area ? `${road} · ${area}` : road || null);
+          } catch {
+            // ignore reverse geocode failures
+          }
+        }
       },
       () => undefined,
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 },
     );
+
     return () => navigator.geolocation.clearWatch(watch);
   }, [open, started, onLocationChange]);
 
   const destination =
     customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
 
-  const mapCenter = destination ?? position ?? { lat: -15.78, lng: -47.93 };
+  const computedHeading = useMemo(() => {
+    if (heading != null) return heading;
+    if (position && destination) return haversineHeading(position, destination);
+    return null;
+  }, [heading, position, destination]);
 
-  // Embed oficial do Waze centrado no destino (ou no GPS do motorista).
-  const wazeEmbedUrl = useMemo(() => {
-    const params = new URLSearchParams({
-      zoom: "15",
-      lat: String(mapCenter.lat),
-      lon: String(mapCenter.lng),
-      pin: "1",
-    });
-    return `https://embed.waze.com/pt-BR/iframe?${params.toString()}`;
-  }, [mapCenter.lat, mapCenter.lng]);
+  const previewPoints: MapPoint[] = useMemo(
+    () =>
+      destination
+        ? [
+            {
+              key: item?.id,
+              lat: destination.lat,
+              lng: destination.lng,
+              label: item?.clienteNome || "Destino",
+              ordem: 1,
+            },
+          ]
+        : [],
+    [destination?.lat, destination?.lng, item?.id, item?.clienteNome],
+  );
+
+  const previewVehicles: MapVehicle[] = useMemo(
+    () =>
+      position
+        ? [
+            {
+              key: "preview",
+              lat: position.lat,
+              lng: position.lng,
+              label: placa,
+              subtitle: motorista,
+              online: true,
+              speedKmh,
+              heading: computedHeading,
+              street,
+            },
+          ]
+        : [],
+    [position?.lat, position?.lng, placa, motorista, speedKmh, computedHeading, street],
+  );
+
+  const routeGeometry: [number, number][] = useMemo(() => {
+    if (!position || !destination) return [];
+    return [
+      [position.lat, position.lng],
+      [destination.lat, destination.lng],
+    ];
+  }, [position?.lat, position?.lng, destination?.lat, destination?.lng]);
 
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
-    if (!destination) {
-      return;
-    }
     setBusy(true);
     try {
       const ok = await onStart(position);
-      if (ok) {
-        setStarted(true);
-        // Abre a interface completa do Waze com o trajeto até o cliente.
-        openWazeNavigation(destination);
-      }
+      if (ok) setStarted(true);
     } finally {
       setBusy(false);
     }
@@ -226,7 +287,7 @@ export function WazeNavigationModal({
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">
-              Navegação Waze · {item.clienteNome || "Cliente"}
+              Navegação · {item.clienteNome || "Cliente"}
             </p>
             <p className="truncate text-xs text-slate-300">
               {placa} · {motorista} ·{" "}
@@ -248,83 +309,47 @@ export function WazeNavigationModal({
         </div>
 
         <div className="relative min-h-0 flex-1">
-          {/* Mapa Waze embutido no próprio sistema */}
-          <iframe
-            title="Mapa Waze"
-            src={wazeEmbedUrl}
-            className="h-full w-full border-0"
-            loading="eager"
-            allow="geolocation; fullscreen"
-            referrerPolicy="no-referrer-when-downgrade"
+          <MapView
+            points={previewPoints}
+            vehicles={previewVehicles}
+            routeGeometry={routeGeometry}
+            vehicleIconStyle="arrow"
+            showVehicleHud
+            hudVehicleKey="preview"
+            navigationMode={Boolean(position)}
+            followVehicleKey={position ? "preview" : undefined}
+            followZoom={16}
+            height="100%"
           />
 
-          {/* Cards de status sobre o mapa */}
-          <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-col gap-2 sm:left-auto sm:right-3 sm:w-80">
-            <div className="rounded-xl border border-white/70 bg-white/95 px-3 py-2 shadow-lg backdrop-blur">
-              <p className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Navigation className="h-4 w-4 text-blue-700" />
-                Caminhão {placa}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-600">
-                {position
-                  ? `${position.lat.toFixed(5)}, ${position.lng.toFixed(5)}`
-                  : "Aguardando localização do GPS"}
-              </p>
+          {!destination && (
+            <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] max-w-sm -translate-x-1/2 rounded-lg border border-amber-400/50 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow">
+              Destino sem coordenadas. Cadastre um link de mapa com lat/lng no item.
             </div>
-            <div className="rounded-xl border border-white/70 bg-white/95 px-3 py-2 shadow-lg backdrop-blur">
-              <p className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <MapPin className="h-4 w-4 text-red-600" />
-                Cliente em atendimento
-              </p>
-              <p className="mt-1 truncate text-sm font-semibold text-slate-800">
-                {item.clienteNome || "Destino"}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-600">
-                {destination
-                  ? `${destination.lat.toFixed(5)}, ${destination.lng.toFixed(5)}`
-                  : "Localização do cliente pendente — cadastre o link do mapa com coordenadas"}
-              </p>
-            </div>
-          </div>
+          )}
 
-          <div className="absolute bottom-4 left-1/2 flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/40 bg-white/95 p-2 shadow-2xl backdrop-blur">
+          <div className="absolute bottom-4 left-1/2 z-[1000] flex w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/40 bg-white/95 p-2 shadow-2xl backdrop-blur">
             {!started ? (
               <Button
                 type="button"
-                className="h-11 flex-1 bg-[#33ccff] text-slate-900 hover:bg-[#1eb8ea] font-semibold"
+                className="h-11 flex-1 bg-blue-700 text-white hover:bg-blue-800"
                 onClick={() => void handleStart()}
                 disabled={busy || !destination}
-                title={
-                  destination
-                    ? "Abrir o Waze e iniciar o trajeto até o cliente"
-                    : "Destino sem coordenadas válidas"
-                }
               >
                 <Navigation className="mr-2 h-4 w-4" />
                 {busy ? "Iniciando..." : "Iniciar trajeto"}
               </Button>
             ) : (
-              <>
-                <Button
-                  type="button"
-                  className="h-11 flex-1 bg-[#33ccff] text-slate-900 hover:bg-[#1eb8ea] font-semibold"
-                  onClick={() => destination && openWazeNavigation(destination)}
-                  disabled={!destination}
-                >
-                  <ExternalLink className="mr-2 h-4 w-4" />
-                  Reabrir Waze
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 flex-1 border-amber-500 text-amber-700 hover:bg-amber-50"
-                  onClick={() => void handleCancel()}
-                  disabled={busy}
-                >
-                  <X className="mr-2 h-4 w-4" />
-                  {busy ? "Cancelando..." : "Cancelar trajeto"}
-                </Button>
-              </>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 flex-1 border-amber-500 text-amber-700 hover:bg-amber-50"
+                onClick={() => void handleCancel()}
+                disabled={busy}
+              >
+                <X className="mr-2 h-4 w-4" />
+                {busy ? "Cancelando..." : "Cancelar trajeto"}
+              </Button>
             )}
             <Button
               type="button"

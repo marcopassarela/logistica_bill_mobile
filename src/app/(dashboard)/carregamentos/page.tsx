@@ -206,6 +206,9 @@ export default function CarregamentosPage() {
   const [lista, setLista] = useState<Carregamento[]>([]);
   const [entregaTarget, setEntregaTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
   const [wazeTarget, setWazeTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
+  const [wazeCustomer, setWazeCustomer] = useState<{ lat: number; lng: number } | null>(null);
+  const [wazeRouteId, setWazeRouteId] = useState<string | null>(null);
+  const ultimaAtualizacaoGpsRef = useRef(0);
   const [carregamentosPendentes, setCarregamentosPendentes] = useState<Set<string>>(new Set());
   const listaAbortRef = useRef<AbortController | null>(null);
   const listaRequestRef = useRef(0);
@@ -1172,6 +1175,7 @@ async function confirmDeleteItem(password: string) {
   async function executarAcaoRota(
     target: { carregamento: Carregamento; item: Carregamento["itens"][number] },
     action: "iniciar" | "cancelar",
+    position?: { lat: number; lng: number } | null,
   ) {
     const rotasResponse = await fetch(`/api/rotas?monitoramento=true&carregamentoId=${encodeURIComponent(target.carregamento.id)}`, { cache: "no-store" });
     if (!rotasResponse.ok) throw new Error("Não foi possível localizar a rota deste carregamento.");
@@ -1186,15 +1190,55 @@ async function confirmDeleteItem(password: string) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Não foi possível ${action === "iniciar" ? "iniciar" : "cancelar"} o trajeto.`);
+
+    if (action === "iniciar" && position) {
+      try {
+        const gpsResponse = await fetch(`/api/rotas/${encodeURIComponent(rota.id)}/localizacao`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(position),
+        });
+        if (!gpsResponse.ok) {
+          setMsg({ type: "err", text: "Trajeto iniciado, mas não foi possível atualizar a posição GPS." });
+        }
+      } catch {
+        setMsg({ type: "err", text: "Trajeto iniciado, mas houve uma falha ao enviar a posição GPS." });
+      }
+    }
+
     window.dispatchEvent(new CustomEvent("logistica:data-changed", { detail: { modules: ["rotas", "carregamentos"] } }));
-    return true;
+    return rota.id;
   }
+
+  const enviarLocalizacaoWaze = useCallback(async (position: { lat: number; lng: number }) => {
+    if (!wazeRouteId) return;
+
+    const agoraGps = Date.now();
+    if (agoraGps - ultimaAtualizacaoGpsRef.current < 10000) return;
+
+    ultimaAtualizacaoGpsRef.current = agoraGps;
+
+    try {
+      const response = await fetch(`/api/rotas/${encodeURIComponent(wazeRouteId)}/localizacao`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(position),
+      });
+
+      if (!response.ok) {
+        ultimaAtualizacaoGpsRef.current = 0;
+      }
+    } catch {
+      ultimaAtualizacaoGpsRef.current = 0;
+    }
+  }, [wazeRouteId]);
 
   async function iniciarWaze(position: { lat: number; lng: number } | null) {
     if (!wazeTarget) return false;
-    void position;
     try {
-      await executarAcaoRota(wazeTarget, "iniciar");
+      const rotaId = await executarAcaoRota(wazeTarget, "iniciar", position);
+      setWazeRouteId(rotaId);
+      ultimaAtualizacaoGpsRef.current = Date.now();
       return true;
     } catch (error) {
       setMsg({ type: "err", text: error instanceof Error ? error.message : "Não foi possível iniciar o trajeto." });
@@ -1202,10 +1246,46 @@ async function confirmDeleteItem(password: string) {
     }
   }
 
+  async function abrirWaze(target: { carregamento: Carregamento; item: Carregamento["itens"][number] }) {
+    try {
+      const response = await fetch(
+        `/api/rotas?monitoramento=true&carregamentoId=${encodeURIComponent(target.carregamento.id)}`,
+        { cache: "no-store" }
+      );
+
+      const data = await response.json().catch(() => []);
+      if (!response.ok) {
+        throw new Error(data.error || "Não foi possível localizar o destino.");
+      }
+
+      const rotas = data as Array<{
+        carregamentoId: string;
+        pontos?: Array<{ id: string; lat: number | null; lng: number | null }>;
+      }>;
+
+      const rota = rotas.find((item) => item.carregamentoId === target.carregamento.id);
+      const ponto = rota?.pontos?.find((item) => item.id === target.item.id);
+
+      setWazeCustomer(
+        ponto?.lat != null && ponto?.lng != null
+          ? { lat: ponto.lat, lng: ponto.lng }
+          : null
+      );
+      setWazeTarget(target);
+    } catch (error) {
+      setMsg({
+        type: "err",
+        text: error instanceof Error ? error.message : "Não foi possível abrir a localização.",
+      });
+    }
+  }
+
   async function cancelarWaze() {
     if (!wazeTarget) return false;
     try {
       await executarAcaoRota(wazeTarget, "cancelar");
+      setWazeRouteId(null);
+      ultimaAtualizacaoGpsRef.current = 0;
       return true;
     } catch (error) {
       setMsg({ type: "err", text: error instanceof Error ? error.message : "Não foi possível cancelar o trajeto." });
@@ -1798,7 +1878,7 @@ async function confirmDeleteItem(password: string) {
                                 {(it.mapaUrl?.trim() || it.mapaUrl2?.trim()) && <button
                                   type="button"
                                   className="col-span-2 flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
-                                  onClick={() => setWazeTarget({ carregamento: c, item: it })}
+                                  onClick={() => void abrirWaze({ carregamento: c, item: it })}
                                 >
                                   <MapPin className="h-4 w-4 shrink-0" />
                                   Localização
@@ -2092,14 +2172,23 @@ async function confirmDeleteItem(password: string) {
         item={wazeTarget?.item ?? null}
         placa={wazeTarget?.carregamento.caminhao.placa ?? "—"}
         motorista={wazeTarget?.carregamento.motorista?.nome ?? "Motorista não informado"}
-        customer={null}
+        customer={wazeCustomer}
         onStart={iniciarWaze}
+        onLocationChange={enviarLocalizacaoWaze}
         onCancel={cancelarWaze}
         onFinish={() => {
           if (wazeTarget) setEntregaTarget(wazeTarget);
           setWazeTarget(null);
+          setWazeCustomer(null);
+          setWazeRouteId(null);
+          ultimaAtualizacaoGpsRef.current = 0;
         }}
-        onClose={() => setWazeTarget(null)}
+        onClose={() => {
+          setWazeTarget(null);
+          setWazeCustomer(null);
+          setWazeRouteId(null);
+          ultimaAtualizacaoGpsRef.current = 0;
+        }}
       />
 
       <ConfirmarEntregaModal

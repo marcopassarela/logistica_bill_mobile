@@ -48,13 +48,14 @@ type MonitorCarregamento = {
 
 async function getMonitoramento(user: Awaited<ReturnType<typeof getCurrentUser>>, carregamentoId: string | null) {
   if (!user) return null;
-  const isDriver = user.role !== "ADMIN";
-  const where: Record<string, unknown> = {
-    status: { in: ["EM_ANDAMENTO", "EM_ROTA"] },
-    data: { lte: new Date() },
-  };
+  const isDriver = user.role !== "ADMIN" && user.role !== "MANAGER";
+  const where: Record<string, unknown> = carregamentoId
+    ? { id: carregamentoId, status: { not: "CANCELADO" } }
+    : {
+        status: { in: ["EM_ANDAMENTO", "EM_ROTA"] },
+        data: { lte: new Date() },
+      };
   if (isDriver) where.motoristaId = user.funcionarioId || "__sem_motorista__";
-  if (carregamentoId) where.id = carregamentoId;
   const carregamentos = await prisma.carregamento.findMany({
     where, orderBy: [{ data: "asc" }, { updatedAt: "desc" }], take: 100,
     select: {

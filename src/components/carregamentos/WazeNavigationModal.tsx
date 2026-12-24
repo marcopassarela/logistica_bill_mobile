@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +23,7 @@ type Props = {
   motorista: string;
   customer: Coordinate;
   onStart: (position: Coordinate) => Promise<boolean>;
+  onLocationChange: (position: { lat: number; lng: number }) => void;
   onCancel: () => Promise<boolean>;
   onFinish: () => void;
   onClose: () => void;
@@ -96,7 +97,7 @@ function parseCoordinates(value: string | null | undefined): Coordinate {
 
   return null;
 }
-export function WazeNavigationModal({ open, item, placa, motorista, customer, onStart, onCancel, onFinish, onClose }: Props) {
+export function WazeNavigationModal({ open, item, placa, motorista, customer, onStart, onLocationChange, onCancel, onFinish, onClose }: Props) {
   const [position, setPosition] = useState<Coordinate>(null);
   const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,12 +110,16 @@ export function WazeNavigationModal({ open, item, placa, motorista, customer, on
     }
     if (!navigator.geolocation) return;
     const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => setPosition({ lat: coords.latitude, lng: coords.longitude }),
+      ({ coords }) => {
+        const nextPosition = { lat: coords.latitude, lng: coords.longitude };
+        setPosition(nextPosition);
+        if (started) onLocationChange(nextPosition);
+      },
       () => undefined,
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
     );
     return () => navigator.geolocation.clearWatch(watch);
-  }, [open]);
+  }, [open, started, onLocationChange]);
 
   const destination = customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
   const center = position ?? destination ?? { lat: -15.78, lng: -47.93 };

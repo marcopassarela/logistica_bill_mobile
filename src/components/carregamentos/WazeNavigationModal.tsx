@@ -155,6 +155,8 @@ export function WazeNavigationModal({
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
   const [routeDurationMin, setRouteDurationMin] = useState<number | null>(null);
   const [destinationAddress, setDestinationAddress] = useState<string | null>(null);
+  const [resolvedDestination, setResolvedDestination] = useState<Coordinate>(null);
+  const [resolvingDestination, setResolvingDestination] = useState(false);
   const lastHeadingPosition = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const lastRouteRequest = useRef<{
     lat: number;
@@ -437,8 +439,99 @@ export function WazeNavigationModal({
     return () => navigator.geolocation.clearWatch(watch);
   }, [open, started, onLocationChange]);
 
+  useEffect(() => {
+    if (!open || customer || !item) {
+      setResolvedDestination(null);
+      setResolvingDestination(false);
+      return;
+    }
+
+    const urls = [item.mapaUrl, item.mapaUrl2].filter(
+      (value): value is string => Boolean(value?.trim()),
+    );
+
+    const direct = urls.map((value) => parseCoordinates(value)).find(Boolean);
+    if (direct) {
+      setResolvedDestination(direct);
+      setResolvingDestination(false);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    async function resolveShortLinks() {
+      setResolvedDestination(null);
+
+      const shortUrls = urls.filter((value) => {
+        try {
+          const parsed = new URL(value);
+          return (
+            parsed.protocol === "https:" &&
+            ["maps.app.goo.gl", "goo.gl"].includes(parsed.hostname.toLowerCase())
+          );
+        } catch {
+          return false;
+        }
+      });
+
+      if (!shortUrls.length) {
+        setResolvingDestination(false);
+        return;
+      }
+
+      setResolvingDestination(true);
+
+      try {
+        for (const value of shortUrls) {
+          const endpoint = new URL("/api/geo/resolve", window.location.origin);
+          endpoint.searchParams.set("url", value);
+
+          const response = await fetch(endpoint.toString(), {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          });
+
+          if (!response.ok) continue;
+
+          const result = await response.json();
+          const lat = Number(result?.lat);
+          const lng = Number(result?.lng);
+
+          if (
+            Number.isFinite(lat) &&
+            Number.isFinite(lng) &&
+            Math.abs(lat) <= 90 &&
+            Math.abs(lng) <= 180
+          ) {
+            if (!cancelled) setResolvedDestination({ lat, lng });
+            return;
+          }
+        }
+      } catch {
+        // Mantém o aviso de destino sem coordenadas se a resolução falhar.
+      } finally {
+        if (!cancelled) setResolvingDestination(false);
+      }
+    }
+
+    void resolveShortLinks();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    open,
+    item?.id,
+    item?.mapaUrl,
+    item?.mapaUrl2,
+    customer?.lat,
+    customer?.lng,
+  ]);
   const destination =
-    customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2);
+    customer ?? parseCoordinates(item?.mapaUrl) ?? parseCoordinates(item?.mapaUrl2) ?? resolvedDestination;
   useEffect(() => {
     if (!open || !destination) {
       setDestinationAddress(null);
@@ -700,7 +793,7 @@ export function WazeNavigationModal({
 
           {!destination && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] max-w-sm -translate-x-1/2 rounded-lg border border-amber-400/50 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow">
-              Destino sem coordenadas. Cadastre um link de mapa com lat/lng no item.
+              {resolvingDestination ? "Resolvendo link do Google Maps..." : "Destino sem coordenadas. Verifique o link de localização cadastrado."}
             </div>
           )}
 
@@ -728,7 +821,7 @@ export function WazeNavigationModal({
                 type="button"
                 className="h-11 flex-1 bg-blue-700 text-white hover:bg-blue-800"
                 onClick={() => void handleStart()}
-                disabled={busy || !destination}
+                disabled={busy || !destination || resolvingDestination}
               >
                 <Navigation className="mr-2 h-4 w-4" />
                 {busy ? "Iniciando..." : "Iniciar trajeto"}

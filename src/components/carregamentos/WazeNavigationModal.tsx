@@ -184,7 +184,7 @@ export function WazeNavigationModal({
       ) {
         nextHeading = sensor.webkitCompassHeading;
       } else if (
-        event.absolute &&
+        (event.absolute || event.type === "deviceorientationabsolute") &&
         event.alpha != null &&
         Number.isFinite(event.alpha)
       ) {

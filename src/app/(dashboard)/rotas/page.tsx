@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LocateFixed, MapPin, RefreshCw, Truck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { useUserAccess } from "@/components/layout/UserAccessContext";
 import { fetchDrivingRoute, geocodeSearch, type LatLng } from "@/lib/routing";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
 import { OperationalRouteModal } from "@/components/rotas/OperationalRouteModal";
+import WazeLiveMap from "@/components/map/WazeLiveMap";
 import type { MapPoint, MapVehicle } from "@/components/map/MapView";
 
 const MapView = dynamic(() => import("@/components/map/MapView"), {
@@ -72,6 +73,7 @@ function parseUrlCoordinates(value: string | null) {
 
 export default function RotasPage() {
   const params = useSearchParams();
+  const router = useRouter();
   const { role, funcionarioId } = useUserAccess();
   const [routes, setRoutes] = useState<MonitoredRoute[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -86,9 +88,11 @@ export default function RotasPage() {
   const [street, setStreet] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [mapMode, setMapMode] = useState<"waze" | "operacional">("waze");
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
   const lastReverseGeocode = useRef(0);
+  const autoOpenedItemRef = useRef<string | null>(null);
 
   const selected = routes.find((route) => route.id === selectedId) ?? routes[0] ?? null;
   const selectedPoint = selected?.pontos.find((point) => point.id === selectedPointId) ?? null;
@@ -125,7 +129,10 @@ export default function RotasPage() {
   }, [load]);
   useEffect(() => {
     const itemId = params.get("itemId");
-    if (itemId && selected?.pontos.some((point) => point.id === itemId)) setSelectedPointId(itemId);
+    if (itemId && autoOpenedItemRef.current !== itemId && selected?.pontos.some((point) => point.id === itemId)) {
+      autoOpenedItemRef.current = itemId;
+      setSelectedPointId(itemId);
+    }
   }, [params, selected]);
   useEffect(() => {
     if (!selected) return;
@@ -226,20 +233,30 @@ export default function RotasPage() {
     if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
 
+  function closePointModal() {
+    setSelectedPointId(null);
+    const query = new URLSearchParams(params.toString());
+    query.delete("itemId");
+    const next = query.toString();
+    router.replace(next ? `/rotas?${next}` : "/rotas", { scroll: false });
+  }
+
   const deliveryItem = selectedPoint ? { id: selectedPoint.id, descricaoLivre: selectedPoint.descricaoLivre, ordemServico: selectedPoint.ordemServico, clienteNome: selectedPoint.nome, clienteCidade: selectedPoint.endereco?.split(",").pop()?.trim() || null, clienteBairro: selectedPoint.endereco?.split(",")[0]?.trim() || null, adicionais: selectedPoint.adicionais ?? [] } : null;
   const deliveryLoad = selected ? { id: selected.carregamentoId, destino: selected.destino, motorista: selected.motorista, caminhao: { placa: selected.caminhao.placa } } : null;
+  const mapCustomer = selectedPoint ?? (selected ? selected.pontos.find((point) => point.id === selected.activeItemId) ?? selected.pontos[0] ?? null : null);
+  const mapCustomerCoordinates = mapCustomer ? points.find((point) => point.key === mapCustomer.id) : null;
 
   return <div className="w-full space-y-4 overflow-x-clip">
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h1 className="text-2xl font-bold tracking-tight">Rotas</h1><p className="text-muted-foreground">Acompanhe os caminhões e os clientes agrupados por carregamento.</p></div><Button variant="outline" size="sm" onClick={() => void load()} disabled={refreshing}><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Atualizar</Button></div>
     {message && <p className={`rounded-lg border px-3 py-2 text-sm ${message.type === "ok" ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700" : "border-destructive/30 bg-destructive/5 text-destructive"}`}>{message.text}</p>}
     <div className="isolate grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card className="relative z-0 min-w-0 overflow-hidden"><CardHeader className="border-b"><CardTitle className="flex items-center gap-2 text-base"><MapPin className="h-4 w-4" />Mapa operacional</CardTitle></CardHeader><CardContent className="h-[460px] p-0 sm:h-[620px]"><MapView points={points} vehicles={vehicles} routeGeometry={routeGeometry} onPointClick={(point) => setSelectedPointId(point.key ?? null)} onVehicleClick={(vehicle) => setSelectedId(vehicle.key)} /></CardContent></Card>
+      <Card className="relative z-0 min-w-0 overflow-hidden"><CardHeader className="flex flex-row items-center justify-between gap-2 border-b"><CardTitle className="flex items-center gap-2 text-base"><MapPin className="h-4 w-4" />{mapMode === "waze" ? "Waze Live Map" : "Mapa operacional"}</CardTitle><div className="flex shrink-0 gap-1"><Button type="button" size="sm" variant={mapMode === "waze" ? "default" : "outline"} onClick={() => setMapMode("waze")} className="h-8 px-2 text-xs">Waze</Button><Button type="button" size="sm" variant={mapMode === "operacional" ? "default" : "outline"} onClick={() => setMapMode("operacional")} className="h-8 px-2 text-xs">Operacional</Button></div></CardHeader><CardContent className="h-[calc(100dvh-9rem)] min-h-[560px] p-0 sm:h-[calc(100dvh-8rem)]"><div className="h-full w-full">{mapMode === "waze" ? <WazeLiveMap vehicle={selected?.currentLat != null && selected.currentLng != null ? { lat: selected.currentLat, lng: selected.currentLng } : null} vehicleLabel={selected?.caminhao.placa ?? "—"} customer={mapCustomerCoordinates ? { lat: mapCustomerCoordinates.lat, lng: mapCustomerCoordinates.lng } : null} customerLabel={mapCustomer?.nome ?? "Nenhum cliente selecionado"} /> : <MapView points={points} vehicles={vehicles} routeGeometry={routeGeometry} onPointClick={(point) => setSelectedPointId(point.key ?? null)} onVehicleClick={(vehicle) => setSelectedId(vehicle.key)} />}</div></CardContent></Card>
       <div className="min-w-0 space-y-4">
         <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Caminhões em rota <Badge variant="secondary">{routes.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{routes.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Nenhum carregamento ativo foi encontrado.</p> : routes.map((route) => <button type="button" key={route.id} onClick={() => { setSelectedId(route.id); setSelectedPointId(null); }} className={`w-full rounded-lg border p-3 text-left transition ${selected?.id === route.id ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}><div className="flex items-start justify-between gap-2"><div><p className="font-mono font-bold">{route.caminhao.placa}</p><p className="text-sm">{route.motorista?.nome ?? "Motorista não informado"}</p></div><Badge variant={route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 ? "success" : "secondary"}>{route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 ? "Online" : "Aguardando GPS"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{route.pontos.length} clientes · última posição: {formatUpdated(route.locationUpdatedAt)}</p></button>)}</CardContent></Card>
         {selected && <Card><CardHeader><CardTitle className="text-base">{selected.caminhao.placa} · clientes da rota</CardTitle></CardHeader><CardContent className="space-y-3"><div className="rounded-lg bg-muted/40 p-3 text-sm"><p><strong>Motorista:</strong> {selected.motorista?.nome ?? "Não informado"}</p><p><strong>Trajeto:</strong> {selected.origem || "Origem não informada"} → {selected.destino || "Destino não informado"}</p>{isDriver && <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700"><LocateFixed className="h-3.5 w-3.5" />{sharing ? "GPS compartilhado automaticamente" : "Aguardando permissão do GPS"}</p>}</div><div className="space-y-2">{selected.pontos.map((point, index) => <button type="button" key={point.id} onClick={() => setSelectedPointId(point.id)} className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left ${selectedPoint?.id === point.id ? "border-primary bg-primary/5" : ""}`}><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{index + 1}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{point.nome}</span><span className="block truncate text-xs text-muted-foreground">{point.endereco || "Localização sendo identificada"}</span></span><Badge variant={point.status === "CONCLUIDA" ? "success" : point.status === "CANCELADA" ? "secondary" : point.status === "EM_ANDAMENTO" ? "warning" : "outline"}>{point.status === "EM_ANDAMENTO" ? `${point.rotaEtaMin != null ? `${point.rotaEtaMin} min · ` : ""}Em trajeto` : point.status === "CONCLUIDA" ? "Concluída" : point.status === "CANCELADA" ? "Cancelada" : "Pendente"}</Badge></button>)}</div></CardContent></Card>}
       </div>
     </div>
-    <OperationalRouteModal open={Boolean(selectedPoint)} point={selectedPoint ? { id: selectedPoint.id, nome: selectedPoint.nome, endereco: selectedPoint.endereco, status: selectedPoint.status, rotaEtaMin: selectedPoint.rotaEtaMin, lat: selectedPoint.lat ?? null, lng: selectedPoint.lng ?? null } : null} placa={selected?.caminhao.placa ?? "—"} velocidadeKmh={speedKmh} rua={street} rotaAtiva={selectedPoint?.status === "EM_ANDAMENTO"} iniciando={starting} onClose={() => setSelectedPointId(null)} onStart={() => void startRoute()} onMaps={openMaps} onFinish={() => setDeliveryOpen(true)} />
-    <ConfirmarEntregaModal open={deliveryOpen} item={deliveryItem} carregamento={deliveryLoad} onClose={() => setDeliveryOpen(false)} onSuccess={() => { setDeliveryOpen(false); setSelectedPointId(null); void load(); }} />
+    <OperationalRouteModal open={Boolean(selectedPoint)} point={selectedPoint ? { id: selectedPoint.id, nome: selectedPoint.nome, endereco: selectedPoint.endereco, status: selectedPoint.status, rotaEtaMin: selectedPoint.rotaEtaMin, lat: selectedPoint.lat ?? null, lng: selectedPoint.lng ?? null } : null} placa={selected?.caminhao.placa ?? "—"} velocidadeKmh={speedKmh} rua={street} rotaAtiva={selectedPoint?.status === "EM_ANDAMENTO"} iniciando={starting} onClose={closePointModal} onStart={() => void startRoute()} onMaps={openMaps} onFinish={() => setDeliveryOpen(true)} />
+    <ConfirmarEntregaModal open={deliveryOpen} item={deliveryItem} carregamento={deliveryLoad} onClose={() => setDeliveryOpen(false)} onSuccess={() => { setDeliveryOpen(false); closePointModal(); void load(); }} />
   </div>;
 }

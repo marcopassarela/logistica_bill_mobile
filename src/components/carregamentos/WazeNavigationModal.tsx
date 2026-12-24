@@ -138,7 +138,45 @@ export function WazeNavigationModal({
   } | null>(null);
 
   useEffect(() => {
-    if (!open || !started || !compassEnabled) return;
+    if (!open) return;
+
+    const orientationApi = window as Window & {
+      DeviceOrientationEvent?: {
+        requestPermission?: () => Promise<string>;
+      };
+    };
+
+    const requestPermission =
+      orientationApi.DeviceOrientationEvent?.requestPermission;
+
+    if (!requestPermission) {
+      setCompassEnabled(true);
+      return;
+    }
+
+    let requested = false;
+
+    const requestFromGesture = () => {
+      if (requested) return;
+      requested = true;
+
+      void requestPermission
+        .call(orientationApi.DeviceOrientationEvent)
+        .then((permission) => setCompassEnabled(permission === "granted"))
+        .catch(() => setCompassEnabled(false));
+    };
+
+    window.addEventListener("pointerdown", requestFromGesture, {
+      once: true,
+      capture: true,
+    });
+
+    return () => {
+      window.removeEventListener("pointerdown", requestFromGesture, true);
+    };
+  }, [open]);
+  useEffect(() => {
+    if (!open || !compassEnabled) return;
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       const sensor = event as DeviceOrientationEvent & {
@@ -184,7 +222,69 @@ export function WazeNavigationModal({
         true,
       );
     };
-  }, [open, started, compassEnabled]);
+  }, [open, compassEnabled]);
+  useEffect(() => {
+    if (!open || !started) return;
+
+    type WakeLockHandle = {
+      release: () => Promise<void>;
+      addEventListener: (type: "release", listener: () => void) => void;
+    };
+
+    type WakeLockNavigator = Navigator & {
+      wakeLock?: {
+        request: (type: "screen") => Promise<WakeLockHandle>;
+      };
+    };
+
+    const wakeNavigator = navigator as WakeLockNavigator;
+    let lock: WakeLockHandle | null = null;
+    let disposed = false;
+
+    const requestLock = async () => {
+      if (disposed || document.visibilityState !== "visible" || lock) return;
+
+      try {
+        const nextLock = await wakeNavigator.wakeLock?.request("screen");
+        if (!nextLock) return;
+
+        if (disposed) {
+          void nextLock.release().catch(() => undefined);
+          return;
+        }
+
+        lock = nextLock;
+        lock.addEventListener("release", () => {
+          lock = null;
+        });
+      } catch {
+        // Wake Lock indisponivel neste navegador ou dispositivo.
+      }
+    };
+
+    void requestLock();
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void requestLock();
+      } else {
+        lock = null;
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+
+      if (lock) {
+        const current = lock;
+        lock = null;
+        void current.release().catch(() => undefined);
+      }
+    };
+  }, [open, started]);
   useEffect(() => {
     if (!open) {
       setStarted(false);
@@ -425,40 +525,9 @@ export function WazeNavigationModal({
 
   async function handleStart() {
     setBusy(true);
-
     try {
-      let permissionGranted = true;
-
-      // iOS exige que a permissao seja solicitada durante o clique.
-      const orientationApi = window as Window & {
-        DeviceOrientationEvent?: {
-          requestPermission?: () => Promise<string>;
-        };
-      };
-
-      const requestPermission =
-        orientationApi.DeviceOrientationEvent?.requestPermission;
-
-      if (requestPermission) {
-        try {
-          const permission = await requestPermission.call(
-            orientationApi.DeviceOrientationEvent,
-          );
-          permissionGranted = permission === "granted";
-        } catch {
-          permissionGranted = false;
-        }
-      }
-
-      setCompassEnabled(permissionGranted);
-
       const ok = await onStart(position);
-
-      if (ok) {
-        setStarted(true);
-      } else {
-        setCompassEnabled(false);
-      }
+      if (ok) setStarted(true);
     } finally {
       setBusy(false);
     }
@@ -525,7 +594,7 @@ export function WazeNavigationModal({
             hudVehicleKey="preview"
             navigationMode={Boolean(position)}
             followVehicleKey={position ? "preview" : undefined}
-            followZoom={16}
+            followZoom={started ? 18 : 16}
             height="100%"
           />
 

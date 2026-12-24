@@ -310,10 +310,14 @@ export default function MapView({
               <strong>{vehicle.label}</strong>
               {vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}
               <div className="text-xs">
-                {vehicle.online === false ? "Localiza├º├úo desatualizada" : "Localiza├º├úo compartilhada"}
+                {vehicle.online === false
+                  ? "Localiza\u00e7\u00e3o desatualizada"
+                  : "Localiza\u00e7\u00e3o compartilhada"}
               </div>
               {vehicle.speedKmh != null ? (
-                <div className="text-xs">Velocidade: {vehicle.speedKmh} km/h</div>
+                <div className="text-xs">
+                  {"Velocidade"}: {vehicle.speedKmh} {"km/h"}
+                </div>
               ) : null}
               {vehicle.street ? <div className="text-xs">{vehicle.street}</div> : null}
             </Popup>

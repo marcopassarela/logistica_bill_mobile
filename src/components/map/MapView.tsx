@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import "@tomickigrzegorz/leaflet-rotate";
 import L from "leaflet";
 import { Layers, Satellite } from "lucide-react";
 
@@ -29,14 +28,15 @@ function makeTruckIcon(heading?: number | null) {
   const rotation = Number.isFinite(heading) ? `transform:rotate(${heading}deg);` : "";
   return L.divIcon({
     className: "",
-    html: `<div style="${rotation}background:#111827;color:#fff;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);transition:transform .35s ease">🚚</div>`,
+    html: `<div style="${rotation}background:#111827;color:#fff;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4);transition:transform .35s ease">­ƒÜÜ</div>`,
     iconSize: [38, 38],
     iconAnchor: [19, 19],
   });
 }
 
-/** Seta de navegação limpa (sem ponto preto no meio), rotaciona com o heading. */
-function makeArrowIcon(_heading?: number | null) {
+/** Seta de navega├º├úo limpa (sem ponto preto no meio), rotaciona com o heading. */
+function makeArrowIcon(heading?: number | null) {
+  const rotation = Number.isFinite(heading as number) ? Number(heading) : 0;
   const svg = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
       <defs>
@@ -44,7 +44,7 @@ function makeArrowIcon(_heading?: number | null) {
           <feDropShadow dx="0" dy="1.5" stdDeviation="1.8" flood-color="#000" flood-opacity="0.4"/>
         </filter>
       </defs>
-      <g filter="url(#sh)">
+      <g transform="rotate(${rotation} 24 24)" filter="url(#sh)">
         <path d="M24 5 L40 40 L24 32 L8 40 Z" fill="#33ccff" stroke="#ffffff" stroke-width="2.8" stroke-linejoin="round"/>
       </g>
     </svg>`
@@ -56,6 +56,7 @@ function makeArrowIcon(_heading?: number | null) {
     iconAnchor: [24, 24],
   });
 }
+
 export type MapPoint = {
   key?: string;
   lat: number;
@@ -136,21 +137,11 @@ function NavigationFollow({
   }, [map, invalidateToken]);
 
   useEffect(() => {
-    if (!vehicle) {
-      map.stopHeadingUp();
-      return;
-    }
+    if (!vehicle) return;
 
     const center: [number, number] = [vehicle.lat, vehicle.lng];
     const positionKey = `${vehicle.lat.toFixed(6)},${vehicle.lng.toFixed(6)}`;
     const shouldFocus = lastFocus.current !== focusToken;
-
-    if (Number.isFinite(vehicle.heading)) {
-      map.setHeading(vehicle.heading as number, {
-        ease: 0.18,
-        deadzone: 1.2,
-      });
-    }
 
     if (shouldFocus) {
       map.flyTo(center, followZoom ?? 16, { animate: true, duration: 0.7 });
@@ -160,16 +151,11 @@ function NavigationFollow({
     }
 
     lastPosition.current = positionKey;
-  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, vehicle?.heading, focusToken, followZoom]);
-
-  useEffect(() => {
-    return () => {
-      map.stopHeadingUp();
-    };
-  }, [map]);
+  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, focusToken, followZoom]);
 
   return null;
 }
+
 function MapClickHandler({
   enabled,
   onMapClick,
@@ -198,11 +184,11 @@ type Props = {
   fitKey?: string;
   height?: string;
   editable?: boolean;
-  /** "arrow" = seta de navegação (aba Rotas); "truck" = emoji caminhão. */
+  /** "arrow" = seta de navega├º├úo (aba Rotas); "truck" = emoji caminh├úo. */
   vehicleIconStyle?: "truck" | "arrow" | "waze";
-  /** Exibe chip compacto com placa, velocidade e rua (não bloqueia interação). */
+  /** Exibe chip compacto com placa, velocidade e rua (n├úo bloqueia intera├º├úo). */
   showVehicleHud?: boolean;
-  /** Qual veículo destacar no HUD (padrão: primeiro online ou o followed). */
+  /** Qual ve├¡culo destacar no HUD (padr├úo: primeiro online ou o followed). */
   hudVehicleKey?: string;
   onPointDrag?: (key: string, lat: number, lng: number) => void;
   onMapClick?: (lat: number, lng: number) => void;
@@ -261,11 +247,6 @@ export default function MapView({
       <MapContainer
         center={center}
         zoom={navigationMode ? (followZoom ?? 16) : 8}
-        maxZoom={22}
-        rotate={navigationMode}
-        dragRotate={false}
-        shiftKeyRotate={false}
-        touchRotate={false}
         scrollWheelZoom
         style={{ height: "100%", width: "100%" }}
       >
@@ -305,7 +286,7 @@ export default function MapView({
               <strong>{vehicle.label}</strong>
               {vehicle.subtitle ? <div>{vehicle.subtitle}</div> : null}
               <div className="text-xs">
-                {vehicle.online === false ? "Localização desatualizada" : "Localização compartilhada"}
+                {vehicle.online === false ? "Localiza├º├úo desatualizada" : "Localiza├º├úo compartilhada"}
               </div>
               {vehicle.speedKmh != null ? (
                 <div className="text-xs">Velocidade: {vehicle.speedKmh} km/h</div>
@@ -343,7 +324,7 @@ export default function MapView({
               <div className="text-xs opacity-70">
                 {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
               </div>
-              {onPointClick ? <div className="mt-1 text-xs">Clique para ver as ações</div> : null}
+              {onPointClick ? <div className="mt-1 text-xs">Clique para ver as a├º├Áes</div> : null}
             </Popup>
           </Marker>
         ))}
@@ -354,13 +335,13 @@ export default function MapView({
             position={[favorito.lat, favorito.lng]}
             icon={L.divIcon({
               className: "",
-              html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">★</div>',
+              html: '<div style="color:#f5b301;font-size:30px;line-height:30px;text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff;text-align:center">Ôÿà</div>',
               iconSize: [32, 32],
               iconAnchor: [16, 16],
             })}
           >
             <Popup>
-              <strong>★ {favorito.label || "Endereço favorito"}</strong>
+              <strong>Ôÿà {favorito.label || "Endere├ºo favorito"}</strong>
             </Popup>
           </Marker>
         ))}
@@ -378,12 +359,12 @@ export default function MapView({
         )}
       </MapContainer>
 
-      {/* Toggle mapa / satélite — canto superior direito, compacto */}
+      {/* Toggle mapa / sat├®lite ÔÇö canto superior direito, compacto */}
       <button
         type="button"
         onClick={() => setSatellite((v) => !v)}
         className="absolute right-3 top-3 z-[1000] flex items-center gap-1.5 rounded-full border border-white/70 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md backdrop-blur hover:bg-white"
-        title={satellite ? "Ver mapa OpenStreetMap" : "Ver satélite"}
+        title={satellite ? "Ver mapa OpenStreetMap" : "Ver sat├®lite"}
       >
         {satellite ? (
           <>
@@ -391,24 +372,24 @@ export default function MapView({
           </>
         ) : (
           <>
-            <Satellite className="h-3.5 w-3.5" /> Satélite
+            <Satellite className="h-3.5 w-3.5" /> Sat├®lite
           </>
         )}
       </button>
 
-      {/* HUD compacto do veículo — não bloqueia o mapa (pointer-events só no card) */}
+      {/* HUD compacto do ve├¡culo ÔÇö n├úo bloqueia o mapa (pointer-events s├│ no card) */}
       {hudVehicle && (
-        <div className="pointer-events-none absolute left-3 top-3 z-[1050] max-w-[min(15rem,calc(100%-5rem))]">
-          <div className="pointer-events-auto rounded-lg border border-white/40 bg-slate-950/90 px-2.5 py-1.5 text-white shadow-lg backdrop-blur-md">
-            <p className="font-mono text-xs font-bold tracking-wide">{hudVehicle.label}</p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-200">
+        <div className="pointer-events-none absolute top-3 right-3 z-[1000] max-w-[min(18rem,calc(100%-1.5rem))]">
+          <div className="pointer-events-auto rounded-xl border border-white/60 bg-slate-950/80 px-3 py-2 text-white shadow-lg backdrop-blur-md">
+            <p className="font-mono text-sm font-bold tracking-wide">{hudVehicle.label}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-200">
               <span>
                 {hudVehicle.speedKmh != null && Number.isFinite(hudVehicle.speedKmh)
                   ? `${Math.max(0, Math.round(hudVehicle.speedKmh))} km/h`
-                  : "— km/h"}
+                  : "ÔÇö km/h"}
               </span>
               <span className="truncate opacity-90">
-                {hudVehicle.street?.trim() || "Rua não identificada"}
+                {hudVehicle.street?.trim() || "Rua n├úo identificada"}
               </span>
             </div>
             {hudVehicle.online === false && (

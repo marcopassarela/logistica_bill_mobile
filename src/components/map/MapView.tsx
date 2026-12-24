@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
@@ -18,7 +18,7 @@ function makeTruckIcon(heading?: number | null) {
 }
 
 export type MapPoint = { key?: string; lat: number; lng: number; label?: string; ordem?: number; concluido?: boolean; status?: string };
-export type MapVehicle = { key: string; lat: number; lng: number; label: string; subtitle?: string; online?: boolean; speedKmh?: number | null; heading?: number | null };
+export type MapVehicle = { key: string; lat: number; lng: number; label: string; subtitle?: string; online?: boolean; speedKmh?: number | null; heading?: number | null; street?: string | null };
 
 function FitBounds({ points, geometry, vehicles }: { points: MapPoint[]; geometry: [number, number][]; vehicles: MapVehicle[] }) {
   const map = useMap();
@@ -44,6 +44,12 @@ type Props = {
   favoritePoints?: MapPoint[];
   vehicles?: MapVehicle[];
   routeGeometry?: [number, number][];
+  navigationMode?: boolean;
+  followVehicleKey?: string;
+  followZoom?: number;
+  focusToken?: number;
+  invalidateToken?: number;
+  fitKey?: string;
   height?: string;
   editable?: boolean;
   onPointDrag?: (key: string, lat: number, lng: number) => void;
@@ -64,3 +70,4 @@ export default function MapView({ points = [], favoritePoints = [], vehicles = [
     <FitBounds points={points} geometry={routeGeometry} vehicles={vehicles} />
   </MapContainer>;
 }
+

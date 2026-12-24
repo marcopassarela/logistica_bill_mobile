@@ -158,6 +158,7 @@ export function WazeNavigationModal({
   const [resolvedDestination, setResolvedDestination] = useState<Coordinate>(null);
   const [resolvingDestination, setResolvingDestination] = useState(false);
   const lastHeadingPosition = useRef<{ lat: number; lng: number; at: number } | null>(null);
+  const positionRef = useRef<Coordinate>(null);
   const lastRouteRequest = useRef<{
     lat: number;
     lng: number;
@@ -278,6 +279,8 @@ export function WazeNavigationModal({
   }, [open, started]);
   useEffect(() => {
     if (!open) {
+      positionRef.current = null;
+      setPosition(null);
       setStarted(false);
       setBusy(false);
       setStreet(null);
@@ -334,7 +337,7 @@ export function WazeNavigationModal({
           at: headingNow,
           accuracy,
         };
-
+        positionRef.current = next;
         setPosition(next);
 
         if (coords.speed != null && coords.speed >= 0) {
@@ -717,7 +720,8 @@ export function WazeNavigationModal({
   async function handleStart() {
     setBusy(true);
     try {
-      const ok = await onStart(position);
+      const currentPosition = positionRef.current ?? position;
+      const ok = await onStart(currentPosition);
       if (ok) setStarted(true);
     } finally {
       setBusy(false);

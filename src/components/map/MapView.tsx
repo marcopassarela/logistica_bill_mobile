@@ -136,44 +136,48 @@ function NavigationFollow({
 
   useEffect(() => {
     const container = map.getContainer();
+    let resumeTimer: number | undefined;
 
-    const beginManualInteraction = () => {
-      manualInteractionUntil.current = Date.now() + 6000;
+    const pauseAutomaticControl = () => {
+      manualInteractionUntil.current = Date.now() + 10000;
 
-      // Interrompe movimentos automaticos para liberar o toque.
-      map.stop();
-
-      try {
-        map.setHeading(null);
-      } catch {
-        // Mantem a navegacao disponivel mesmo sem suporte a rotacao.
+      if (resumeTimer !== undefined) {
+        window.clearTimeout(resumeTimer);
       }
+
+      resumeTimer = window.setTimeout(() => {
+        if (
+          vehicle?.heading != null &&
+          Number.isFinite(vehicle.heading)
+        ) {
+          map.setHeading(vehicle.heading, {
+            ease: 0.18,
+            deadzone: 2,
+          });
+        }
+      }, 10050);
     };
 
-    const endManualInteraction = () => {
-      manualInteractionUntil.current = Date.now() + 5000;
-    };
-
-    container.addEventListener("pointerdown", beginManualInteraction, { passive: true });
-    container.addEventListener("touchstart", beginManualInteraction, { passive: true });
-    container.addEventListener("wheel", beginManualInteraction, { passive: true });
-
-    window.addEventListener("pointerup", endManualInteraction, { passive: true });
-    window.addEventListener("pointercancel", endManualInteraction, { passive: true });
-    window.addEventListener("touchend", endManualInteraction, { passive: true });
-    window.addEventListener("touchcancel", endManualInteraction, { passive: true });
+    container.addEventListener("touchmove", pauseAutomaticControl, {
+      passive: true,
+    });
+    container.addEventListener("wheel", pauseAutomaticControl, {
+      passive: true,
+    });
+    map.on("dragstart", pauseAutomaticControl);
+    map.on("zoomstart", pauseAutomaticControl);
 
     return () => {
-      container.removeEventListener("pointerdown", beginManualInteraction);
-      container.removeEventListener("touchstart", beginManualInteraction);
-      container.removeEventListener("wheel", beginManualInteraction);
+      container.removeEventListener("touchmove", pauseAutomaticControl);
+      container.removeEventListener("wheel", pauseAutomaticControl);
+      map.off("dragstart", pauseAutomaticControl);
+      map.off("zoomstart", pauseAutomaticControl);
 
-      window.removeEventListener("pointerup", endManualInteraction);
-      window.removeEventListener("pointercancel", endManualInteraction);
-      window.removeEventListener("touchend", endManualInteraction);
-      window.removeEventListener("touchcancel", endManualInteraction);
+      if (resumeTimer !== undefined) {
+        window.clearTimeout(resumeTimer);
+      }
     };
-  }, [map]);
+  }, [map, vehicle?.heading]);
 
   useEffect(() => {
     map.invalidateSize({ pan: false });
@@ -186,15 +190,16 @@ function NavigationFollow({
     const positionKey = `${vehicle.lat.toFixed(6)},${vehicle.lng.toFixed(6)}`;
     const shouldFocus = lastFocus.current !== focusToken;
 
-    // O botao de alvo continua tendo prioridade para recentralizar.
     if (shouldFocus) {
       map.flyTo(center, followZoom ?? 16, {
         animate: true,
         duration: 0.7,
       });
+
       lastFocus.current = focusToken;
     } else if (lastPosition.current !== positionKey) {
       const previousPosition = lastPosition.current?.split(",").map(Number);
+
       const movedMeters =
         previousPosition?.length === 2
           ? map.distance(
@@ -203,40 +208,54 @@ function NavigationFollow({
             )
           : Infinity;
 
-      // Nao disputa o controle do mapa enquanto o usuario interage.
-      if (Date.now() >= manualInteractionUntil.current && movedMeters >= 4) {
-        map.panTo(center, { animate: true, duration: 0.8 });
+      if (
+        movedMeters >= 4 &&
+        Date.now() >= manualInteractionUntil.current
+      ) {
+        map.panTo(center, {
+          animate: true,
+          duration: 0.8,
+        });
       }
     }
 
     lastPosition.current = positionKey;
-  }, [map, vehicle?.lat, vehicle?.lng, vehicle?.key, focusToken, followZoom]);
+  }, [
+    map,
+    vehicle?.lat,
+    vehicle?.lng,
+    vehicle?.key,
+    focusToken,
+    followZoom,
+  ]);
 
   useEffect(() => {
-    if (!vehicle || vehicle.heading == null || !Number.isFinite(vehicle.heading)) {
+    if (
+      !vehicle ||
+      vehicle.heading == null ||
+      !Number.isFinite(vehicle.heading)
+    ) {
       map.setHeading(null);
       return;
     }
 
-    // Suspende a bussola durante gestos, zoom e arrasto manual.
     if (Date.now() < manualInteractionUntil.current) return;
 
-    map.setHeading(vehicle.heading, { ease: 0.18, deadzone: 1 });
+    map.setHeading(vehicle.heading, {
+      ease: 0.18,
+      deadzone: 2,
+    });
   }, [map, vehicle?.key, vehicle?.heading]);
 
   useEffect(() => {
     return () => {
       try {
         map.setHeading(null);
-      } catch {
-        // O mapa pode ja estar em processo de desmontagem.
-      }
+      } catch {}
 
       try {
         map.setBearing(0);
-      } catch {
-        // Evita interromper o fechamento da navegacao.
-      }
+      } catch {}
     };
   }, [map]);
 

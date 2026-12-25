@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   }
 
   const coords = points.map((p) => `${p.lng},${p.lat}`).join(";");
-  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`;
+  const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`;
 
   let data: any;
 
@@ -46,9 +46,27 @@ export async function POST(req: NextRequest) {
     ([lng, lat]) => [lat, lng] as [number, number]
   );
 
+  const steps = (route.legs ?? []).flatMap((leg: any) =>
+    (leg.steps ?? []).map((step: any) => ({
+      distance: Number(step.distance) || 0,
+      name: typeof step.name === "string" ? step.name : "",
+      maneuver: {
+        type: String(step.maneuver?.type ?? ""),
+        modifier:
+          typeof step.maneuver?.modifier === "string"
+            ? step.maneuver.modifier
+            : "",
+        location: Array.isArray(step.maneuver?.location)
+          ? step.maneuver.location
+          : [],
+      },
+    })),
+  );
+
   return NextResponse.json({
     distanceKm: route.distance / 1000,
     durationMin: route.duration / 60,
     geometry,
+    steps,
   });
 }

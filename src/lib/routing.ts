@@ -1,9 +1,20 @@
-export type LatLng = { lat: number; lng: number };
+﻿export type LatLng = { lat: number; lng: number };
+
+export type RouteStep = {
+  distance: number;
+  name: string;
+  maneuver: {
+    type: string;
+    modifier: string;
+    location: [number, number];
+  };
+};
 
 export type RouteResult = {
   distanceKm: number;
   durationMin: number;
   geometry: [number, number][];
+  steps: RouteStep[];
 };
 
 export type GeocodeResult = {

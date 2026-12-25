@@ -863,9 +863,24 @@ export function WazeNavigationModal({
     };
   }, [open]);
 
+  function unlockNavigationSpeech() {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window)
+    ) return;
+
+    try {
+      window.speechSynthesis.resume();
+      window.speechSynthesis.getVoices();
+    } catch (error) {
+      console.warn("Navigation speech initialization:", error);
+    }
+  }
+
   function speakNavigation(
     message: string,
     selectedVoice: NavigationVoice = voicePreference,
+    interrupt = false,
   ) {
     if (
       typeof window === "undefined" ||
@@ -878,55 +893,78 @@ export function WazeNavigationModal({
 
     const synth = window.speechSynthesis;
     const voices = synth.getVoices();
-    setAvailableVoices(voices);
+    if (voices.length > 0) setAvailableVoices(voices);
 
     const portugueseVoices = voices.filter((voice) =>
       voice.lang.toLowerCase().startsWith("pt"),
     );
 
-    const preferredLocale = portugueseVoices.find((voice) =>
-      voice.lang.toLowerCase() === "pt-br",
-    );
-
     const genderPattern =
       selectedVoice === "female"
-        ? /female|woman|feminina|mulher|maria|luciana|francisca/i
-        : /male|man|masculina|homem|antonio|daniel|ricardo/i;
+        ? /female|woman|feminina|mulher|maria|luciana|francisca|joana/i
+        : /male|man|masculina|homem|antonio|daniel|ricardo|felipe/i;
 
     const matchingVoice = portugueseVoices.find((voice) =>
       genderPattern.test(voice.name + " " + voice.voiceURI),
     );
 
-    const selected =
-      matchingVoice ?? preferredLocale ?? portugueseVoices[0];
+    const preferredBrazilian = portugueseVoices.find(
+      (voice) => voice.lang.toLowerCase() === "pt-br",
+    );
 
-    const utterance = new SpeechSynthesisUtterance(message);
+    const preferredNatural = portugueseVoices.find((voice) =>
+      /enhanced|premium|natural|neural/i.test(
+        voice.name + " " + voice.voiceURI,
+      ),
+    );
+
+    const selected =
+      matchingVoice ??
+      preferredNatural ??
+      preferredBrazilian ??
+      portugueseVoices[0];
+
+    const utterance = new SpeechSynthesisUtterance(message.trim());
     utterance.lang = selected?.lang || "pt-BR";
     utterance.rate = 0.92;
-    utterance.pitch = selectedVoice === "female" ? 1.08 : 0.92;
+    utterance.pitch = 1;
     utterance.volume = 1;
 
     if (selected) utterance.voice = selected;
+
+    utterance.onstart = () => {
+      console.info("Navigation voice started:", utterance.lang, selected?.name || "system");
+    };
+
+    utterance.onend = () => {
+      console.info("Navigation voice finished.");
+    };
 
     utterance.onerror = (event) => {
       console.warn("Navigation voice error:", event.error);
     };
 
-    if (synth.speaking || synth.pending) {
+    const isIOS =
+      /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+    // No iOS, preserva a fila de fala do WebKit.
+    if (!isIOS && (interrupt || synth.speaking || synth.pending)) {
       synth.cancel();
     }
 
-    synth.resume();
+    // speak deve ser chamado imediatamente no gesto do usuario.
     synth.speak(utterance);
+    synth.resume();
   }
 
   function testNavigationVoice(selectedVoice: NavigationVoice) {
-    speakNavigation(
+    const message =
       selectedVoice === "female"
-        ? "Ola! Esta e a voz feminina da navegacao."
-        : "Ola! Esta e a voz masculina da navegacao.",
-      selectedVoice,
-    );
+        ? "Olá! Esta é a voz feminina da navegação. Vou orientar você durante o trajeto."
+        : "Olá! Esta é a voz masculina da navegação. Vou orientar você durante o trajeto.";
+
+    speakNavigation(message, selectedVoice, true);
   }
 
   // Anuncia a proxima manobra quando estiver proxima.
@@ -1011,6 +1049,8 @@ export function WazeNavigationModal({
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
+    // Primeira fala diretamente no toque: necessario para desbloquear o audio no iOS.
+    if (voiceEnabled) speakNavigation("Iniciando a navegacao.", voicePreference, true);
     // Solicita a permissão diretamente no clique do motorista.
     const compassPermissionRequest = requestDeviceCompassPermission();
 
@@ -1131,7 +1171,10 @@ export function WazeNavigationModal({
 
           <button
             type="button"
-            onClick={() => setVoiceSettingsOpen(true)}
+            onClick={() => {
+                      unlockNavigationSpeech();
+                      setVoiceSettingsOpen(true);
+                    }}
             aria-label="Configurar orientacoes por voz"
             title="Orientacoes por voz"
             className="absolute left-4 top-20 z-[1100] flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/90 text-white shadow-xl backdrop-blur transition hover:bg-slate-800"

@@ -1,20 +1,30 @@
-﻿export type LatLng = { lat: number; lng: number };
-
-export type RouteStep = {
-  distance: number;
-  name: string;
-  maneuver: {
-    type: string;
-    modifier: string;
-    location: [number, number];
-  };
-};
+export type LatLng = { lat: number; lng: number };
 
 export type RouteResult = {
   distanceKm: number;
   durationMin: number;
   geometry: [number, number][];
-  steps: RouteStep[];
+  instructions?: RouteInstruction[];
+  /** Etapas no formato OSRM, usado pelo modal de navegação existente. */
+  steps?: NavigationStep[];
+};
+
+export type NavigationStep = {
+  distance: number;
+  name: string;
+  maneuver: {
+    type: string;
+    modifier?: string;
+    location: [number, number];
+  };
+};
+
+export type RouteInstruction = {
+  id: string;
+  text: string;
+  lat: number;
+  lng: number;
+  distanceM: number;
 };
 
 export type GeocodeResult = {

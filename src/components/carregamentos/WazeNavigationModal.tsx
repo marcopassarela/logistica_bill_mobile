@@ -791,7 +791,17 @@ export function WazeNavigationModal({
         setRouteDurationMin(
           Number.isFinite(result.durationMin) ? result.durationMin : null,
         );
-        setRouteSteps(Array.isArray(result.steps) ? result.steps : []);
+        setRouteSteps(
+          Array.isArray(result.steps)
+            ? result.steps.map((step) => ({
+                ...step,
+                maneuver: {
+                  ...step.maneuver,
+                  modifier: step.maneuver.modifier ?? "",
+                },
+              }))
+            : [],
+        );
       } else {
         setRouteGeometry([]);
         setRouteDurationMin(null);

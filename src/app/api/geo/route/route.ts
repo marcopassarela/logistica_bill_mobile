@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
@@ -48,25 +48,46 @@ export async function POST(req: NextRequest) {
 
   const steps = (route.legs ?? []).flatMap((leg: any) =>
     (leg.steps ?? []).map((step: any) => ({
-      distance: Number(step.distance) || 0,
-      name: typeof step.name === "string" ? step.name : "",
+      distance: Number(step.distance ?? 0),
+      name: String(step.name ?? ""),
       maneuver: {
-        type: String(step.maneuver?.type ?? ""),
-        modifier:
-          typeof step.maneuver?.modifier === "string"
-            ? step.maneuver.modifier
-            : "",
-        location: Array.isArray(step.maneuver?.location)
-          ? step.maneuver.location
-          : [],
+        type: String(step.maneuver?.type ?? "continue"),
+        modifier: step.maneuver?.modifier ? String(step.maneuver.modifier) : undefined,
+        location: [Number(step.maneuver?.location?.[0]), Number(step.maneuver?.location?.[1])] as [number, number],
       },
     })),
   );
+
+  const instructions = (route.legs ?? []).flatMap((leg: any, legIndex: number) =>
+    (leg.steps ?? []).map((step: any, stepIndex: number) => {
+      const maneuver = step.maneuver ?? {};
+      const type = String(maneuver.type ?? "");
+      const modifier = String(maneuver.modifier ?? "").replace("slight-", "").replace("-", " ");
+      const road = String(step.name ?? "").trim();
+      const roadText = road ? ` pela ${road}` : "";
+      let text = "Siga em frente";
+      if (type === "depart") text = road ? `Siga pela ${road}` : "Inicie o trajeto";
+      else if (type === "arrive") text = "Você chegou ao destino";
+      else if (type === "roundabout" || type === "rotary") text = "Entre na rotatória";
+      else if (type === "merge") text = `Entre${roadText}`;
+      else if (type === "fork") text = `Mantenha-se ${modifier || "na via principal"}${roadText}`;
+      else if (modifier) text = `Vire ${modifier}${roadText}`;
+      else if (type === "new name" || type === "continue") text = road ? `Continue pela ${road}` : "Continue em frente";
+      return {
+        id: `${legIndex}-${stepIndex}`,
+        text,
+        lat: Number(maneuver.location?.[1]),
+        lng: Number(maneuver.location?.[0]),
+        distanceM: Number(step.distance ?? 0),
+      };
+    }),
+  ).filter((instruction: { lat: number; lng: number }) => Number.isFinite(instruction.lat) && Number.isFinite(instruction.lng));
 
   return NextResponse.json({
     distanceKm: route.distance / 1000,
     durationMin: route.duration / 60,
     geometry,
+    instructions,
     steps,
   });
 }

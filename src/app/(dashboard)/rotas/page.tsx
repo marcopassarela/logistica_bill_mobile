@@ -2,13 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LocateFixed, MapPin, RefreshCw, Truck } from "lucide-react";
+import { LocateFixed, MapPin, RefreshCw, Truck, Volume2, VolumeX } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUserAccess } from "@/components/layout/UserAccessContext";
-import { fetchDrivingRoute, geocodeSearch, type LatLng } from "@/lib/routing";
+import { fetchDrivingRoute, geocodeSearch, type LatLng, type RouteInstruction } from "@/lib/routing";
 import type { MapPoint, MapVehicle } from "@/components/map/MapView";
 
 const MapView = dynamic(() => import("@/components/map/MapView"), {
@@ -63,6 +63,16 @@ function parseUrlCoordinates(value: string | null) {
   return null;
 }
 
+function distanceMeters(a: LatLng, b: LatLng) {
+  const earthRadius = 6371000;
+  const lat1 = a.lat * Math.PI / 180;
+  const lat2 = b.lat * Math.PI / 180;
+  const dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLng = (b.lng - a.lng) * Math.PI / 180;
+  const value = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return earthRadius * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
 export default function RotasPage() {
   const { role, funcionarioId } = useUserAccess();
   const [routes, setRoutes] = useState<MonitoredRoute[]>([]);
@@ -70,6 +80,9 @@ export default function RotasPage() {
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [resolved, setResolved] = useState<Record<string, LatLng>>({});
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
+  const [routeInstructions, setRouteInstructions] = useState<RouteInstruction[]>([]);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [voiceSupported, setVoiceSupported] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -78,6 +91,7 @@ export default function RotasPage() {
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
   const lastReverseGeocode = useRef(0);
+  const spokenInstructions = useRef(new Set<string>());
 
   const selected = routes.find((route) => route.id === selectedId) ?? routes[0] ?? null;
   const selectedPoint = selected?.pontos.find((point) => point.id === selectedPointId) ?? null;
@@ -138,22 +152,62 @@ export default function RotasPage() {
     label: route.caminhao.placa,
     subtitle: `${route.motorista?.nome ?? "Motorista não informado"}${route.currentSpeedKmh != null ? ` · ${route.currentSpeedKmh} km/h` : ""}`,
     online: route.locationUpdatedAt ? Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 : false,
-    speedKmh: route.id === selectedId && speedKmh != null ? speedKmh : route.currentSpeedKmh,
+    speedKmh: route.currentSpeedKmh,
     heading: route.currentHeading,
-    street: route.id === selectedId ? street : null,
-  })), [routes, selectedId, speedKmh, street]);
+  })), [routes]);
+
+  useEffect(() => {
+    setVoiceSupported(typeof window !== "undefined" && "speechSynthesis" in window && "SpeechSynthesisUtterance" in window);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    if (!selected) { setRouteGeometry([]); return; }
+    if (!selected) { setRouteGeometry([]); setRouteInstructions([]); return; }
     const targetId = selected.activeItemId ?? selectedPointId;
     const targetPoint = targetId ? points.find((point) => point.key === targetId) : null;
     const origin = selected.currentLat != null && selected.currentLng != null ? { lat: selected.currentLat, lng: selected.currentLng } : null;
     const routePoints = origin && targetPoint ? [origin, { lat: targetPoint.lat, lng: targetPoint.lng }] : points.map((point) => ({ lat: point.lat, lng: point.lng }));
-    if (routePoints.length < 2) { setRouteGeometry([]); return; }
-    fetchDrivingRoute(routePoints).then((result) => { if (!cancelled) setRouteGeometry(result?.geometry ?? []); });
+    if (routePoints.length < 2) { setRouteGeometry([]); setRouteInstructions([]); return; }
+    spokenInstructions.current.clear();
+    fetchDrivingRoute(routePoints).then((result) => {
+      if (cancelled) return;
+      setRouteGeometry(result?.geometry ?? []);
+      setRouteInstructions(result?.instructions ?? []);
+    });
     return () => { cancelled = true; };
   }, [selected?.id, selected?.currentLat, selected?.currentLng, selected?.activeItemId, selectedPointId, points]);
+
+  function activateVoice() {
+    if (!voiceSupported) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance("Áudio de navegação ativado.");
+    utterance.lang = "pt-BR";
+    utterance.rate = 0.95;
+    window.speechSynthesis.speak(utterance);
+    setVoiceEnabled(true);
+  }
+
+  function speakInstruction(instruction: RouteInstruction, meters: number) {
+    if (!voiceEnabled || !voiceSupported) return;
+    const distance = meters >= 1000 ? `${(meters / 1000).toFixed(1).replace(".", ",")} quilômetros` : `${Math.max(10, Math.round(meters / 10) * 10)} metros`;
+    const utterance = new SpeechSynthesisUtterance(`Em ${distance}, ${instruction.text}.`);
+    utterance.lang = "pt-BR";
+    utterance.rate = 0.95;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  }
+
+  useEffect(() => {
+    if (!voiceEnabled || !selected || !routeInstructions.length || selected.currentLat == null || selected.currentLng == null) return;
+    const current = { lat: selected.currentLat, lng: selected.currentLng };
+    const next = routeInstructions.find((instruction) => !spokenInstructions.current.has(instruction.id));
+    if (!next) return;
+    const meters = distanceMeters(current, { lat: next.lat, lng: next.lng });
+    if (meters <= 500 || spokenInstructions.current.size === 0) {
+      spokenInstructions.current.add(next.id);
+      speakInstruction(next, meters);
+    }
+  }, [voiceEnabled, selected?.currentLat, selected?.currentLng, routeInstructions, selected]);
 
   async function reverseGeocode(position: GeolocationPosition) {
     if (Date.now() - lastReverseGeocode.current < 15000) return;
@@ -187,10 +241,10 @@ export default function RotasPage() {
   useEffect(() => () => { if (watchId.current != null) navigator.geolocation.clearWatch(watchId.current); }, []);
 
   return <div className="w-full space-y-4 overflow-x-clip">
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h1 className="text-2xl font-bold tracking-tight">Rotas</h1><p className="text-muted-foreground">Mapa operacional para acompanhamento de caminhões e entregas.</p></div><Button variant="outline" size="sm" onClick={() => void load()} disabled={refreshing}><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Atualizar</Button></div>
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between"><div><h1 className="text-2xl font-bold tracking-tight">Rotas</h1><p className="text-muted-foreground">Mapa operacional para acompanhamento de caminhões e entregas.</p></div><div className="flex gap-2"><Button variant="outline" size="sm" onClick={() => void load()} disabled={refreshing}><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />Atualizar</Button>{voiceSupported && <Button variant={voiceEnabled ? "default" : "outline"} size="sm" onClick={() => voiceEnabled ? (window.speechSynthesis.cancel(), setVoiceEnabled(false)) : activateVoice()}><>{voiceEnabled ? <Volume2 className="mr-2 h-4 w-4" /> : <VolumeX className="mr-2 h-4 w-4" />}</>{voiceEnabled ? "Áudio ativo" : "Ativar áudio"}</Button>}</div></div>
     {message && <p className={`rounded-lg border px-3 py-2 text-sm ${message.type === "ok" ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700" : "border-destructive/30 bg-destructive/5 text-destructive"}`}>{message.text}</p>}
     <div className="isolate grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card className="relative z-0 min-w-0 overflow-hidden"><CardHeader className="flex flex-row items-center justify-between gap-2 border-b"><CardTitle className="flex items-center gap-2 text-base"><MapPin className="h-4 w-4" />Mapa operacional</CardTitle><Badge variant={sharing ? "success" : "secondary"}>{sharing ? "GPS ativo" : "Acompanhamento"}</Badge></CardHeader><CardContent className="h-[calc(100dvh-9rem)] min-h-[560px] p-0 sm:h-[calc(100dvh-8rem)]"><MapView points={points} vehicles={vehicles} routeGeometry={routeGeometry} vehicleIconStyle="arrow" showVehicleHud hudVehicleKey={selected?.id} onPointClick={(point) => setSelectedPointId(point.key ?? null)} onVehicleClick={(vehicle) => setSelectedId(vehicle.key)} /></CardContent></Card>
+      <Card className="relative z-0 min-w-0 overflow-hidden"><CardHeader className="flex flex-row items-center justify-between gap-2 border-b"><CardTitle className="flex items-center gap-2 text-base"><MapPin className="h-4 w-4" />Mapa operacional</CardTitle><Badge variant={sharing ? "success" : "secondary"}>{sharing ? "GPS ativo" : "Acompanhamento"}</Badge></CardHeader><CardContent className="h-[calc(100dvh-9rem)] min-h-[560px] p-0 sm:h-[calc(100dvh-8rem)]"><MapView points={points} vehicles={vehicles} routeGeometry={routeGeometry} onPointClick={(point) => setSelectedPointId(point.key ?? null)} onVehicleClick={(vehicle) => setSelectedId(vehicle.key)} /></CardContent></Card>
       <div className="min-w-0 space-y-4">
         <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Truck className="h-4 w-4" />Caminhões acompanhados <Badge variant="secondary">{routes.length}</Badge></CardTitle></CardHeader><CardContent className="space-y-2">{routes.length === 0 ? <p className="py-5 text-center text-sm text-muted-foreground">Nenhum carregamento ativo foi encontrado.</p> : routes.map((route) => <button type="button" key={route.id} onClick={() => { setSelectedId(route.id); setSelectedPointId(null); }} className={`w-full rounded-lg border p-3 text-left transition ${selected?.id === route.id ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}><div className="flex items-start justify-between gap-2"><div><p className="font-mono font-bold">{route.caminhao.placa}</p><p className="text-sm">{route.motorista?.nome ?? "Motorista não informado"}</p></div><Badge variant={route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 ? "success" : "secondary"}>{route.locationUpdatedAt && Date.now() - new Date(route.locationUpdatedAt).getTime() < 120000 ? "Online" : "Aguardando GPS"}</Badge></div><p className="mt-1 text-xs text-muted-foreground">{route.pontos.length} clientes · última posição: {formatUpdated(route.locationUpdatedAt)}</p>{route.currentSpeedKmh != null && <p className="mt-1 text-xs font-medium text-blue-700">Velocidade: {route.currentSpeedKmh} km/h</p>}</button>)}</CardContent></Card>
         {selected && <Card><CardHeader><CardTitle className="text-base">{selected.caminhao.placa} · clientes da rota</CardTitle></CardHeader><CardContent className="space-y-3"><div className="rounded-lg bg-muted/40 p-3 text-sm"><p><strong>Motorista:</strong> {selected.motorista?.nome ?? "Não informado"}</p><p><strong>Rua atual:</strong> {street || (isDriver ? "Localizando..." : "Disponível quando o GPS for compartilhado")}</p><p><strong>Velocidade:</strong> {speedKmh ?? selected.currentSpeedKmh ?? 0} km/h</p>{isDriver && <p className="mt-1 flex items-center gap-1 text-xs text-emerald-700"><LocateFixed className="h-3.5 w-3.5" />GPS compartilhado automaticamente</p>}</div><div className="space-y-2">{selected.pontos.map((point, index) => <button type="button" key={point.id} onClick={() => setSelectedPointId(point.id)} className={`flex w-full items-center gap-3 rounded-lg border p-3 text-left ${selectedPoint?.id === point.id ? "border-primary bg-primary/5" : ""}`}><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{index + 1}</span><span className="min-w-0 flex-1"><span className="block truncate font-medium">{point.nome}</span><span className="block truncate text-xs text-muted-foreground">{point.endereco || "Localização sendo identificada"}</span></span><Badge variant={point.status === "CONCLUIDA" ? "success" : point.status === "CANCELADA" ? "secondary" : point.status === "EM_ANDAMENTO" ? "warning" : "outline"}>{point.status === "EM_ANDAMENTO" ? "Em trajeto" : point.status === "CONCLUIDA" ? "Concluída" : point.status === "CANCELADA" ? "Cancelada" : "Pendente"}</Badge></button>)}</div></CardContent></Card>}

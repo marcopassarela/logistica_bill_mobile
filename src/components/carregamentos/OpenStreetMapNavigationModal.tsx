@@ -203,7 +203,7 @@ function haversineHeading(
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
-export function WazeNavigationModal({
+export function OpenStreetMapNavigationModal({
   open,
   item,
   placa,

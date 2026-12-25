@@ -4,7 +4,7 @@ import { createClientId } from "@/lib/client-id";
 
 import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
-import { WazeNavigationModal } from "@/components/carregamentos/WazeNavigationModal";
+import { OpenStreetMapNavigationModal } from "@/components/carregamentos/OpenStreetMapNavigationModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -205,9 +205,9 @@ export default function CarregamentosPage() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
   const [lista, setLista] = useState<Carregamento[]>([]);
   const [entregaTarget, setEntregaTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
-  const [wazeTarget, setWazeTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
-  const [wazeCustomer, setWazeCustomer] = useState<{ lat: number; lng: number } | null>(null);
-  const [wazeRouteId, setWazeRouteId] = useState<string | null>(null);
+  const [navigationTarget, setOpenStreetMapTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
+  const [navigationCustomer, setOpenStreetMapCustomer] = useState<{ lat: number; lng: number } | null>(null);
+  const [navigationRouteId, setOpenStreetMapRouteId] = useState<string | null>(null);
   const ultimaAtualizacaoGpsRef = useRef(0);
   const [carregamentosPendentes, setCarregamentosPendentes] = useState<Set<string>>(new Set());
   const listaAbortRef = useRef<AbortController | null>(null);
@@ -1210,8 +1210,8 @@ async function confirmDeleteItem(password: string) {
     return rota.id;
   }
 
-  const enviarLocalizacaoWaze = useCallback(async (position: { lat: number; lng: number }) => {
-    if (!wazeRouteId) return;
+  const enviarLocalizacaoOpenStreetMap = useCallback(async (position: { lat: number; lng: number }) => {
+    if (!navigationRouteId) return;
 
     const agoraGps = Date.now();
     if (agoraGps - ultimaAtualizacaoGpsRef.current < 10000) return;
@@ -1219,7 +1219,7 @@ async function confirmDeleteItem(password: string) {
     ultimaAtualizacaoGpsRef.current = agoraGps;
 
     try {
-      const response = await fetch(`/api/rotas/${encodeURIComponent(wazeRouteId)}/localizacao`, {
+      const response = await fetch(`/api/rotas/${encodeURIComponent(navigationRouteId)}/localizacao`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(position),
@@ -1231,14 +1231,14 @@ async function confirmDeleteItem(password: string) {
     } catch {
       ultimaAtualizacaoGpsRef.current = 0;
     }
-  }, [wazeRouteId]);
+  }, [navigationRouteId]);
 
-  async function iniciarWaze(position: { lat: number; lng: number } | null) {
-    if (!wazeTarget) return false;
+  async function iniciarOpenStreetMap(position: { lat: number; lng: number } | null) {
+    if (!navigationTarget) return false;
     try {
       // Marca o ponto como em rota no backend e mantém o modal de navegação (OSM) aberto.
-      const rotaId = await executarAcaoRota(wazeTarget, "iniciar", position);
-      setWazeRouteId(rotaId);
+      const rotaId = await executarAcaoRota(navigationTarget, "iniciar", position);
+      setOpenStreetMapRouteId(rotaId);
       ultimaAtualizacaoGpsRef.current = Date.now();
       return true;
     } catch (error) {
@@ -1247,7 +1247,7 @@ async function confirmDeleteItem(password: string) {
     }
   }
 
-  async function abrirWaze(target: { carregamento: Carregamento; item: Carregamento["itens"][number] }) {
+  async function abrirOpenStreetMap(target: { carregamento: Carregamento; item: Carregamento["itens"][number] }) {
     try {
       const response = await fetch(
         `/api/rotas?monitoramento=true&carregamentoId=${encodeURIComponent(target.carregamento.id)}`,
@@ -1267,12 +1267,12 @@ async function confirmDeleteItem(password: string) {
       const rota = rotas.find((item) => item.carregamentoId === target.carregamento.id);
       const ponto = rota?.pontos?.find((item) => item.id === target.item.id);
 
-      setWazeCustomer(
+      setOpenStreetMapCustomer(
         ponto?.lat != null && ponto?.lng != null
           ? { lat: ponto.lat, lng: ponto.lng }
           : null
       );
-      setWazeTarget(target);
+      setOpenStreetMapTarget(target);
     } catch (error) {
       setMsg({
         type: "err",
@@ -1281,11 +1281,11 @@ async function confirmDeleteItem(password: string) {
     }
   }
 
-  async function cancelarWaze() {
-    if (!wazeTarget) return false;
+  async function cancelarOpenStreetMap() {
+    if (!navigationTarget) return false;
     try {
-      await executarAcaoRota(wazeTarget, "cancelar");
-      setWazeRouteId(null);
+      await executarAcaoRota(navigationTarget, "cancelar");
+      setOpenStreetMapRouteId(null);
       ultimaAtualizacaoGpsRef.current = 0;
       return true;
     } catch (error) {
@@ -1879,7 +1879,7 @@ async function confirmDeleteItem(password: string) {
                                 {(it.mapaUrl?.trim() || it.mapaUrl2?.trim()) && <button
                                   type="button"
                                   className="col-span-2 flex h-10 min-w-0 w-full items-center justify-center gap-2 rounded-lg border border-blue-500/40 bg-blue-500/5 px-2 py-0 text-xs font-medium text-blue-700 hover:bg-blue-500/10 dark:text-blue-400"
-                                  onClick={() => void abrirWaze({ carregamento: c, item: it })}
+                                  onClick={() => void abrirOpenStreetMap({ carregamento: c, item: it })}
                                 >
                                   <MapPin className="h-4 w-4 shrink-0" />
                                   Localização
@@ -2168,26 +2168,26 @@ async function confirmDeleteItem(password: string) {
         </div>
       ), document.body)}
 
-      <WazeNavigationModal
-        open={Boolean(wazeTarget)}
-        item={wazeTarget?.item ?? null}
-        placa={wazeTarget?.carregamento.caminhao.placa ?? "—"}
-        motorista={wazeTarget?.carregamento.motorista?.nome ?? "Motorista não informado"}
-        customer={wazeCustomer}
-        onStart={iniciarWaze}
-        onLocationChange={enviarLocalizacaoWaze}
-        onCancel={cancelarWaze}
+      <OpenStreetMapNavigationModal
+        open={Boolean(navigationTarget)}
+        item={navigationTarget?.item ?? null}
+        placa={navigationTarget?.carregamento.caminhao.placa ?? "—"}
+        motorista={navigationTarget?.carregamento.motorista?.nome ?? "Motorista não informado"}
+        customer={navigationCustomer}
+        onStart={iniciarOpenStreetMap}
+        onLocationChange={enviarLocalizacaoOpenStreetMap}
+        onCancel={cancelarOpenStreetMap}
         onFinish={() => {
-          if (wazeTarget) setEntregaTarget(wazeTarget);
-          setWazeTarget(null);
-          setWazeCustomer(null);
-          setWazeRouteId(null);
+          if (navigationTarget) setEntregaTarget(navigationTarget);
+          setOpenStreetMapTarget(null);
+          setOpenStreetMapCustomer(null);
+          setOpenStreetMapRouteId(null);
           ultimaAtualizacaoGpsRef.current = 0;
         }}
         onClose={() => {
-          setWazeTarget(null);
-          setWazeCustomer(null);
-          setWazeRouteId(null);
+          setOpenStreetMapTarget(null);
+          setOpenStreetMapCustomer(null);
+          setOpenStreetMapRouteId(null);
           ultimaAtualizacaoGpsRef.current = 0;
         }}
       />

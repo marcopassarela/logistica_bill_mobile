@@ -290,7 +290,7 @@ type Props = {
   height?: string;
   editable?: boolean;
   /** "arrow" = seta de navega├º├úo (aba Rotas); "truck" = emoji caminh├úo. */
-  vehicleIconStyle?: "truck" | "arrow" | "waze";
+  vehicleIconStyle?: "truck" | "arrow";
   /** Exibe chip compacto com placa, velocidade e rua (n├úo bloqueia intera├º├úo). */
   showVehicleHud?: boolean;
   /** Qual ve├¡culo destacar no HUD (padr├úo: primeiro online ou o followed). */
@@ -334,7 +334,7 @@ export default function MapView({
     [points, vehicles],
   );
 
-  const useArrow = vehicleIconStyle === "arrow" || vehicleIconStyle === "waze";
+  const useArrow = vehicleIconStyle === "arrow";
   const vehicleIconFactory = useArrow ? makeArrowIcon : makeTruckIcon;
 
   const hudVehicle = useMemo(() => {

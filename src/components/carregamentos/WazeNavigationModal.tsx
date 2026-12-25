@@ -305,7 +305,7 @@ export function WazeNavigationModal({
         const next = { lat: coords.latitude, lng: coords.longitude };
         const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
 
-        // Descarta posiÃ§Ãµes com precisÃ£o insuficiente.
+        // Descarta posições com precisão insuficiente.
         if (!Number.isFinite(next.lat) || !Number.isFinite(next.lng) || accuracy > 35) {
           return;
         }
@@ -322,7 +322,7 @@ export function WazeNavigationModal({
             (next.lng - previousAccepted.lng) * lngScale,
           );
 
-          // Evita saltos incompatÃ­veis com a velocidade de um veÃ­culo.
+          // Evita saltos incompatíveis com a velocidade de um veículo.
           const maxAllowedMeters = Math.max(35, elapsedSeconds * 40 + 30);
 
           if (headingNow - previousAccepted.at < 20000 && movedMeters > maxAllowedMeters) {
@@ -428,7 +428,7 @@ export function WazeNavigationModal({
             };
             const road = data.address?.road || data.address?.pedestrian || data.name;
             const area = data.address?.suburb || data.address?.neighbourhood;
-            setStreet(road && area ? `${road} Â· ${area}` : road || null);
+            setStreet(road && area ? `${road} · ${area}` : road || null);
           } catch {
             // ignore reverse geocode failures
           }
@@ -512,7 +512,7 @@ export function WazeNavigationModal({
           }
         }
       } catch {
-        // MantÃ©m o aviso de destino sem coordenadas se a resoluÃ§Ã£o falhar.
+        // Mantém o aviso de destino sem coordenadas se a resolução falhar.
       } finally {
         if (!cancelled) setResolvingDestination(false);
       }
@@ -591,7 +591,7 @@ export function WazeNavigationModal({
 
         setDestinationAddress(fullAddress || null);
       } catch {
-        // MantÃ©m o endereÃ§o cadastrado como alternativa.
+        // Mantém o endereço cadastrado como alternativa.
       }
     }
 
@@ -607,7 +607,7 @@ export function WazeNavigationModal({
     if (!started) return null;
 
     // Em movimento, prioriza o rumo do GPS. Em baixa velocidade,
-    // utiliza a bÃºssola quando a permissÃ£o foi concedida.
+    // utiliza a bússola quando a permissão foi concedida.
     const moving = (speedKmh ?? 0) >= 8;
 
     if (moving && heading != null) return heading;
@@ -725,7 +725,7 @@ export function WazeNavigationModal({
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
-    // Solicita a permissÃ£o diretamente no clique do motorista.
+    // Solicita a permissão diretamente no clique do motorista.
     const compassPermissionRequest = requestDeviceCompassPermission();
 
     setBusy(true);
@@ -786,7 +786,7 @@ export function WazeNavigationModal({
     setHeading(null);
     lastHeadingPosition.current = null;
 
-    // Fecha e desmonta o mapa antes de iniciar a requisiÃ§Ã£o.
+    // Fecha e desmonta o mapa antes de iniciar a requisição.
     onClose();
 
     if (shouldCancelRoute) {
@@ -802,11 +802,11 @@ export function WazeNavigationModal({
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">
-              NavegaÃ§Ã£o Â· {item.clienteNome || "Cliente"}
+              Navegação · {item.clienteNome || "Cliente"}
             </p>
             <p className="truncate text-xs text-slate-300">
-              {placa} Â· {motorista} Â·{" "}
-              {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" Â· ") ||
+              {placa} · {motorista} ·{" "}
+              {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" · ") ||
                 "Destino informado"}
             </p>
           </div>
@@ -816,7 +816,7 @@ export function WazeNavigationModal({
             size="icon"
             className="shrink-0 text-white hover:bg-white/10 hover:text-white"
             onClick={() => void handleClose()}
-            aria-label="Fechar navegaÃ§Ã£o"
+            aria-label="Fechar navegação"
 
           >
             <X className="h-5 w-5" />
@@ -840,7 +840,7 @@ export function WazeNavigationModal({
 
           {!destination && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] max-w-sm -translate-x-1/2 rounded-lg border border-amber-400/50 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow">
-              {resolvingDestination ? "Resolvendo link do Google Maps..." : "Destino sem coordenadas. Verifique o link de localizaÃ§Ã£o cadastrado."}
+              {resolvingDestination ? "Resolvendo link do Google Maps..." : "Destino sem coordenadas. Verifique o link de localização cadastrado."}
             </div>
           )}
 
@@ -853,14 +853,14 @@ export function WazeNavigationModal({
                 {destinationAddress ||
                   [item.clienteBairro, item.clienteCidade].filter(Boolean).join(" - ") ||
                   item.clienteNome ||
-                  "EndereÃ§o nÃ£o disponÃ­vel"}
+                  "Endereço não disponível"}
               </p>
               <p className="mt-1 text-xs font-medium text-emerald-300">
                 {routeDurationMin != null
                   ? `Tempo restante estimado: ${Math.max(1, Math.ceil(routeDurationMin))} min`
                   : started
                     ? "Calculando tempo restante..."
-                    : "Tempo estimado apÃ³s iniciar o trajeto"}
+                    : "Tempo estimado após iniciar o trajeto"}
               </p>
             </div>
             {!started ? (

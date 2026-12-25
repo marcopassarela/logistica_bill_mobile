@@ -88,7 +88,7 @@ export async function getOrCreateDeviceKey(): Promise<{
   privateKey: CryptoKey;
 }> {
   if (!globalThis.crypto?.subtle || !globalThis.indexedDB) {
-    throw new Error("Este navegador n�o oferece suporte � seguran�a do dispositivo.");
+    throw new Error("Este navegador não oferece suporte à segurança do dispositivo.");
   }
 
   // Solicita proteção contra limpeza automática dos dados do site.
@@ -110,7 +110,7 @@ export async function getOrCreateDeviceKey(): Promise<{
       !stored.privateKey.usages.includes("sign") ||
       (stored.privateKey.algorithm as EcKeyAlgorithm).namedCurve !== "P-256"
     ) {
-      throw new Error("A chave de seguran�a armazenada � inv�lida.");
+      throw new Error("A chave de segurança armazenada é inválida.");
     }
 
     // Confirma que a chave privada persistida continua utilizável.

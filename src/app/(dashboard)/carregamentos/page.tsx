@@ -4,7 +4,7 @@ import { createClientId } from "@/lib/client-id";
 
 import { NotaFiscalPdfViewer } from "@/components/NotaFiscalPdfViewer";
 import { ConfirmarEntregaModal } from "@/components/entregas/ConfirmarEntregaModal";
-import { WazeNavigationModal, requestDeviceCompassPermission } from "@/components/carregamentos/WazeNavigationModal";
+import { WazeNavigationModal } from "@/components/carregamentos/WazeNavigationModal";
 import { useScheduledLoadRefresh } from "@/lib/useScheduledLoadRefresh";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -207,7 +207,6 @@ export default function CarregamentosPage() {
   const [entregaTarget, setEntregaTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
   const [wazeTarget, setWazeTarget] = useState<{ carregamento: Carregamento; item: Carregamento["itens"][number] } | null>(null);
   const [wazeCustomer, setWazeCustomer] = useState<{ lat: number; lng: number } | null>(null);
-  const [wazeCompassEnabled, setWazeCompassEnabled] = useState(false);
   const [wazeRouteId, setWazeRouteId] = useState<string | null>(null);
   const ultimaAtualizacaoGpsRef = useRef(0);
   const [carregamentosPendentes, setCarregamentosPendentes] = useState<Set<string>>(new Set());
@@ -1249,8 +1248,6 @@ async function confirmDeleteItem(password: string) {
   }
 
   async function abrirWaze(target: { carregamento: Carregamento; item: Carregamento["itens"][number] }) {
-    // Solicita a permissão durante o clique original do usuário.
-    const compassPermission = requestDeviceCompassPermission();
     try {
       const response = await fetch(
         `/api/rotas?monitoramento=true&carregamentoId=${encodeURIComponent(target.carregamento.id)}`,
@@ -1275,7 +1272,6 @@ async function confirmDeleteItem(password: string) {
           ? { lat: ponto.lat, lng: ponto.lng }
           : null
       );
-      void compassPermission.then(setWazeCompassEnabled);
       setWazeTarget(target);
     } catch (error) {
       setMsg({
@@ -2178,21 +2174,18 @@ async function confirmDeleteItem(password: string) {
         placa={wazeTarget?.carregamento.caminhao.placa ?? "—"}
         motorista={wazeTarget?.carregamento.motorista?.nome ?? "Motorista não informado"}
         customer={wazeCustomer}
-        compassEnabled={wazeCompassEnabled}
         onStart={iniciarWaze}
         onLocationChange={enviarLocalizacaoWaze}
         onCancel={cancelarWaze}
         onFinish={() => {
           if (wazeTarget) setEntregaTarget(wazeTarget);
           setWazeTarget(null);
-          setWazeCompassEnabled(false);
           setWazeCustomer(null);
           setWazeRouteId(null);
           ultimaAtualizacaoGpsRef.current = 0;
         }}
         onClose={() => {
           setWazeTarget(null);
-          setWazeCompassEnabled(false);
           setWazeCustomer(null);
           setWazeRouteId(null);
           ultimaAtualizacaoGpsRef.current = 0;

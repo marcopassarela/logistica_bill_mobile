@@ -51,7 +51,6 @@ type Props = {
   placa: string;
   motorista: string;
   customer: Coordinate;
-  compassEnabled: boolean;
   onStart: (position: Coordinate) => Promise<boolean>;
   onLocationChange: (position: { lat: number; lng: number }) => void;
   onCancel: () => Promise<boolean>;
@@ -138,7 +137,6 @@ export function WazeNavigationModal({
   placa,
   motorista,
   customer,
-  compassEnabled,
   onStart,
   onLocationChange,
   onCancel,
@@ -151,6 +149,7 @@ export function WazeNavigationModal({
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [street, setStreet] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
+  const [compassPermissionGranted, setCompassPermissionGranted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [routeGeometry, setRouteGeometry] = useState<[number, number][]>([]);
   const [routeDurationMin, setRouteDurationMin] = useState<number | null>(null);
@@ -168,7 +167,7 @@ export function WazeNavigationModal({
   } | null>(null);
 
   useEffect(() => {
-    if (!open || !compassEnabled) return;
+    if (!open || !started || !compassPermissionGranted) return;
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
       const sensor = event as DeviceOrientationEvent & {
@@ -214,7 +213,7 @@ export function WazeNavigationModal({
         true,
       );
     };
-  }, [open, compassEnabled]);
+  }, [open, started, compassPermissionGranted]);
   useEffect(() => {
     if (!open || !started) return;
 
@@ -605,9 +604,17 @@ export function WazeNavigationModal({
 
 
   const computedHeading = useMemo(() => {
-    // A bussola orienta o mapa desde a abertura; GPS permanece como alternativa.
-    return compassHeading != null ? compassHeading : heading;
-  }, [compassHeading, heading]);
+    if (!started) return null;
+
+    // Em movimento, prioriza o rumo do GPS. Em baixa velocidade,
+    // utiliza a bússola quando a permissão foi concedida.
+    const moving = (speedKmh ?? 0) >= 8;
+
+    if (moving && heading != null) return heading;
+    if (compassPermissionGranted && compassHeading != null) return compassHeading;
+
+    return heading;
+  }, [started, speedKmh, heading, compassHeading, compassPermissionGranted]);
 
   const previewPoints: MapPoint[] = useMemo(
     () =>
@@ -718,11 +725,22 @@ export function WazeNavigationModal({
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
+    // Solicita a permissão diretamente no clique do motorista.
+    const compassPermissionRequest = requestDeviceCompassPermission();
+
     setBusy(true);
     try {
+      const compassAllowed = await compassPermissionRequest;
       const currentPosition = positionRef.current ?? position;
       const ok = await onStart(currentPosition);
-      if (ok) setStarted(true);
+
+      if (ok) {
+        setCompassHeading(null);
+        setHeading(null);
+        lastHeadingPosition.current = null;
+        setCompassPermissionGranted(compassAllowed);
+        setStarted(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -731,10 +749,25 @@ export function WazeNavigationModal({
   async function handleCancel() {
     setBusy(true);
     try {
-      if (await onCancel()) setStarted(false);
+      if (await onCancel()) {
+        setStarted(false);
+        setCompassPermissionGranted(false);
+        setCompassHeading(null);
+        setHeading(null);
+        lastHeadingPosition.current = null;
+      }
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleFinish() {
+    setStarted(false);
+    setCompassPermissionGranted(false);
+    setCompassHeading(null);
+    setHeading(null);
+    lastHeadingPosition.current = null;
+    onFinish();
   }
 
   function handleClose() {
@@ -742,6 +775,10 @@ export function WazeNavigationModal({
 
     setBusy(false);
     setStarted(false);
+    setCompassPermissionGranted(false);
+    setCompassHeading(null);
+    setHeading(null);
+    lastHeadingPosition.current = null;
 
     // Fecha e desmonta o mapa antes de iniciar a requisição.
     onClose();
@@ -845,7 +882,7 @@ export function WazeNavigationModal({
             <Button
               type="button"
               className="h-11 flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
-              onClick={onFinish}
+              onClick={handleFinish}
             >
               <CheckCircle2 className="mr-2 h-4 w-4" />
               Finalizar entrega

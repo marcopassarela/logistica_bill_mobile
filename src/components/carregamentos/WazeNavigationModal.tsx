@@ -1,9 +1,9 @@
-﻿"use client";
+"use client";
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, MapPin, Navigation, X } from "lucide-react";
+import { CheckCircle2, MapPin, Navigation, Play, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MapPoint, MapVehicle } from "@/components/map/MapView";
 
@@ -11,6 +11,78 @@ import { fetchDrivingRoute } from "@/lib/routing";
 const MapView = dynamic(() => import("@/components/map/MapView"), { ssr: false });
 
 type Coordinate = { lat: number; lng: number } | null;
+
+type NavigationVoice = "female" | "male";
+
+type NavigationStep = {
+  distance: number;
+  name: string;
+  maneuver: {
+    type: string;
+    modifier: string;
+    location: [number, number];
+  };
+};
+
+function distanceBetweenMeters(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number },
+): number {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const lat1 = toRad(a.lat);
+  const lat2 = toRad(b.lat);
+
+  const value =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+
+  return 6371000 * 2 * Math.atan2(
+    Math.sqrt(value),
+    Math.sqrt(1 - value),
+  );
+}
+
+function navigationInstruction(step: NavigationStep): string {
+  const type = step.maneuver.type.toLowerCase();
+  const modifier = step.maneuver.modifier.toLowerCase();
+
+  if (type === "arrive") {
+    return "Você está chegando ao destino.";
+  }
+
+  if (type === "roundabout" || type === "rotary") {
+    return step.name
+      ? `Entre na rotatória e siga as indicações para ${step.name}.`
+      : "Entre na rotatória e siga as indicações da rota.";
+  }
+
+  const directions: Record<string, string> = {
+    left: "vire à esquerda",
+    right: "vire à direita",
+    "slight left": "mantenha-se levemente à esquerda",
+    "slight right": "mantenha-se levemente à direita",
+    "sharp left": "vire acentuadamente à esquerda",
+    "sharp right": "vire acentuadamente à direita",
+    straight: "siga em frente",
+    uturn: "faça o retorno",
+  };
+
+  let action = directions[modifier];
+
+  if (type === "merge") action = "entre na via";
+  if (type === "fork" && !action) action = "siga pela bifurcação indicada";
+  if (type === "end of road" && !action) action = "vire na próxima via";
+  if (type === "continue" && !action) action = "continue em frente";
+  if (type === "new name" && !action) action = "continue pela via";
+
+  if (!action) action = "siga pela rota indicada";
+
+  return step.name
+    ? `${action} na ${step.name}.`
+    : `${action}.`;
+}
 
 export function requestDeviceCompassPermission(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
@@ -156,6 +228,13 @@ export function WazeNavigationModal({
   const [destinationAddress, setDestinationAddress] = useState<string | null>(null);
   const [resolvedDestination, setResolvedDestination] = useState<Coordinate>(null);
   const [resolvingDestination, setResolvingDestination] = useState(false);
+  const [routeSteps, setRouteSteps] = useState<NavigationStep[]>([]);
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voicePreference, setVoicePreference] = useState<NavigationVoice>("female");
+  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [voiceSettingsLoaded, setVoiceSettingsLoaded] = useState(false);
+  const lastAnnouncedManeuver = useRef<string | null>(null);
   const lastHeadingPosition = useRef<{ lat: number; lng: number; at: number } | null>(null);
   const positionRef = useRef<Coordinate>(null);
   const lastRouteRequest = useRef<{
@@ -656,7 +735,9 @@ export function WazeNavigationModal({
     if (!open || !position || !destination) {
       if (!open) {
         setRouteGeometry([]);
+        setRouteSteps([]);
         lastRouteRequest.current = null;
+        lastAnnouncedManeuver.current = null;
       }
       return;
     }
@@ -710,9 +791,11 @@ export function WazeNavigationModal({
         setRouteDurationMin(
           Number.isFinite(result.durationMin) ? result.durationMin : null,
         );
+        setRouteSteps(Array.isArray(result.steps) ? result.steps : []);
       } else {
         setRouteGeometry([]);
         setRouteDurationMin(null);
+        setRouteSteps([]);
       }
     }, 900);
 
@@ -721,6 +804,203 @@ export function WazeNavigationModal({
       window.clearTimeout(timer);
     };
   }, [open, position?.lat, position?.lng, destination?.lat, destination?.lng]);
+
+  // Carrega as preferencias salvas no dispositivo.
+  useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+
+    try {
+      const savedEnabled = localStorage.getItem("lb-navigation-voice-enabled");
+      const savedVoice = localStorage.getItem("lb-navigation-voice");
+
+      if (savedEnabled !== null) {
+        setVoiceEnabled(savedEnabled !== "false");
+      }
+
+      if (savedVoice === "male" || savedVoice === "female") {
+        setVoicePreference(savedVoice);
+      }
+    } catch {
+      // O armazenamento local pode estar indisponivel.
+    }
+
+    setVoiceSettingsLoaded(true);
+  }, [open]);
+
+  // Persiste a escolha do motorista.
+  useEffect(() => {
+    if (!voiceSettingsLoaded || typeof window === "undefined") return;
+
+    try {
+      localStorage.setItem(
+        "lb-navigation-voice-enabled",
+        String(voiceEnabled),
+      );
+      localStorage.setItem("lb-navigation-voice", voicePreference);
+    } catch {
+      // A navegacao continua funcionando sem persistencia.
+    }
+  }, [voiceEnabled, voicePreference, voiceSettingsLoaded]);
+
+  // Descobre as vozes instaladas no navegador ou aparelho.
+  useEffect(() => {
+    if (!open || typeof window === "undefined" || !("speechSynthesis" in window)) {
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+
+    const loadVoices = () => {
+      setAvailableVoices(synth.getVoices());
+    };
+
+    loadVoices();
+    synth.addEventListener("voiceschanged", loadVoices);
+
+    return () => {
+      synth.removeEventListener("voiceschanged", loadVoices);
+      synth.cancel();
+    };
+  }, [open]);
+
+  function speakNavigation(
+    message: string,
+    selectedVoice: NavigationVoice = voicePreference,
+  ) {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      console.warn("Sintese de voz nao suportada neste navegador.");
+      return;
+    }
+
+    const synth = window.speechSynthesis;
+
+    // Consulta novamente: alguns navegadores carregam as vozes de forma tardia.
+    const voices = synth.getVoices();
+    setAvailableVoices(voices);
+
+    const portugueseVoices = voices.filter((voice) =>
+      voice.lang.toLowerCase().startsWith("pt"),
+    );
+
+    const genderPattern =
+      selectedVoice === "female"
+        ? /female|woman|feminina|mulher|maria|luciana|francisca/i
+        : /male|man|masculina|homem|antonio|daniel|ricardo/i;
+
+    const matchingVoice = portugueseVoices.find((voice) =>
+      genderPattern.test(voice.name),
+    );
+
+    const selected =
+      matchingVoice ?? portugueseVoices[0] ?? voices[0];
+
+    const utterance = new SpeechSynthesisUtterance(message);
+
+    utterance.lang = selected?.lang || "pt-BR";
+    utterance.rate = 0.95;
+    utterance.pitch = selectedVoice === "female" ? 1.08 : 0.92;
+    utterance.volume = 1;
+
+    if (selected) {
+      utterance.voice = selected;
+    }
+
+    utterance.onerror = (event) => {
+      console.warn("Erro ao reproduzir orientacao por voz:", event.error);
+    };
+
+    // Libera eventual fala pausada e inicia a nova instrucao.
+    synth.cancel();
+    synth.resume();
+    synth.speak(utterance);
+  }
+  function testNavigationVoice(selectedVoice: NavigationVoice) {
+    speakNavigation(
+      selectedVoice === "female"
+        ? "Olá! Esta é a voz feminina das orientações de navegação."
+        : "Olá! Esta é a voz masculina das orientações de navegação.",
+      selectedVoice,
+    );
+  }
+
+  // Anuncia a proxima manobra quando estiver proxima.
+  useEffect(() => {
+    if (!open || !started || !voiceEnabled || !position || routeSteps.length === 0) {
+      return;
+    }
+
+    const candidates = routeSteps
+      .filter((step) => {
+        const type = step.maneuver?.type?.toLowerCase();
+        const location = step.maneuver?.location;
+
+        return (
+          type !== "depart" &&
+          type !== "arrive" &&
+          Array.isArray(location) &&
+          location.length >= 2 &&
+          Number.isFinite(Number(location[0])) &&
+          Number.isFinite(Number(location[1]))
+        );
+      })
+      .map((step) => {
+        const [lng, lat] = step.maneuver.location;
+
+        return {
+          step,
+          distance: distanceBetweenMeters(position, {
+            lat: Number(lat),
+            lng: Number(lng),
+          }),
+        };
+      })
+      .sort((a, b) => a.distance - b.distance);
+
+    const next = candidates.find((candidate) => {
+      const location = candidate.step.maneuver.location;
+      const key = [
+        candidate.step.maneuver.type,
+        candidate.step.maneuver.modifier,
+        Number(location[0]).toFixed(5),
+        Number(location[1]).toFixed(5),
+        candidate.step.name,
+      ].join("|");
+
+      return key !== lastAnnouncedManeuver.current;
+    });
+
+    if (!next || next.distance > 250) return;
+
+    const location = next.step.maneuver.location;
+    const key = [
+      next.step.maneuver.type,
+      next.step.maneuver.modifier,
+      Number(location[0]).toFixed(5),
+      Number(location[1]).toFixed(5),
+      next.step.name,
+    ].join("|");
+
+    lastAnnouncedManeuver.current = key;
+
+    const instruction = navigationInstruction(next.step);
+    const distance = Math.max(0, Math.round(next.distance / 25) * 25);
+
+    const message =
+      distance <= 35
+        ? `Agora, ${instruction}`
+        : `Em aproximadamente ${distance} metros, ${instruction}`;
+
+    speakNavigation(message);
+  }, [
+    open,
+    started,
+    voiceEnabled,
+    voicePreference,
+    position?.lat,
+    position?.lng,
+    routeSteps,
+    availableVoices,
+  ]);
 
   if (!open || !item || typeof document === "undefined") return null;
 
@@ -753,6 +1033,7 @@ export function WazeNavigationModal({
   }
 
   async function handleCancel() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     setBusy(true);
     try {
       if (await onCancel()) {
@@ -768,6 +1049,8 @@ export function WazeNavigationModal({
   }
 
   function handleFinish() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setVoiceSettingsOpen(false);
     setStarted(false);
     setCompassPermissionGranted(false);
     setCompassHeading(null);
@@ -778,6 +1061,8 @@ export function WazeNavigationModal({
 
   function handleClose() {
     const shouldCancelRoute = started;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    setVoiceSettingsOpen(false);
 
     setBusy(false);
     setStarted(false);
@@ -837,6 +1122,147 @@ export function WazeNavigationModal({
             followZoom={started ? 17 : 16}
             height="100%"
           />
+
+          <button
+            type="button"
+            onClick={() => setVoiceSettingsOpen(true)}
+            aria-label="Configurar orientacoes por voz"
+            title="Orientacoes por voz"
+            className="absolute left-4 top-20 z-[1100] flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-slate-950/90 text-white shadow-xl backdrop-blur transition hover:bg-slate-800"
+          >
+            {voiceEnabled ? (
+              <Volume2 className="h-5 w-5" />
+            ) : (
+              <VolumeX className="h-5 w-5" />
+            )}
+          </button>
+
+          {voiceSettingsOpen && (
+            <div className="absolute inset-0 z-[1300] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="navigation-voice-title"
+                className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900 p-5 text-white shadow-2xl"
+              >
+                <div className="mb-5 flex items-center justify-between gap-3">
+                  <div>
+                    <h2 id="navigation-voice-title" className="text-base font-semibold">
+                      Orientacoes por voz
+                    </h2>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Escolha e teste a voz da navegacao.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceSettingsOpen(false);
+                      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+                    }}
+                    aria-label="Fechar configuracoes de voz"
+                    className="rounded-full p-2 text-slate-300 hover:bg-white/10 hover:text-white"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {([
+                    ["female", "Voz feminina"],
+                    ["male", "Voz masculina"],
+                  ] as const).map(([voice, label]) => (
+                    <div
+                      key={voice}
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
+                        voicePreference === voice
+                          ? "border-blue-400 bg-blue-500/10"
+                          : "border-white/10 bg-white/5"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{label}</p>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {voicePreference === voice ? "Voz selecionada" : "Disponivel conforme o aparelho"}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => testNavigationVoice(voice)}
+                          className="flex h-9 items-center gap-1.5 rounded-lg border border-white/15 px-3 text-xs hover:bg-white/10"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Testar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVoicePreference(voice);
+                            setVoiceEnabled(true);
+                            testNavigationVoice(voice);
+                          }}
+                          className="h-9 rounded-lg bg-blue-600 px-3 text-xs font-semibold hover:bg-blue-500"
+                        >
+                          Usar
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-4 rounded-xl border border-white/10 bg-white/5 p-3">
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    As vozes dependem do navegador e do dispositivo. Se houver
+                    apenas uma voz em portugues instalada, os dois testes poderao
+                    utilizar a mesma voz, com pequena variacao de entonacao.
+                  </p>
+                  {availableVoices.length === 0 && (
+                    <p className="mt-2 text-xs text-amber-300">
+                      Aguardando as vozes disponiveis no dispositivo.
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceEnabled(!voiceEnabled);
+                    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+                  }}
+                  aria-pressed={!voiceEnabled}
+                  className={`mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 text-sm font-medium transition ${
+                    voiceEnabled
+                      ? "border-white/15 bg-white/5 hover:bg-white/10"
+                      : "border-amber-400/40 bg-amber-500/10 text-amber-200"
+                  }`}
+                >
+                  {voiceEnabled ? (
+                    <>
+                      <VolumeX className="h-4 w-4" />
+                      Desativar orientacoes por voz
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-4 w-4" />
+                      Ativar orientacoes por voz
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoiceSettingsOpen(false);
+                    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+                  }}
+                  className="mt-3 h-10 w-full rounded-xl bg-white text-sm font-semibold text-slate-900 hover:bg-slate-200"
+                >
+                  Concluir
+                </button>
+              </div>
+            </div>
+          )}
 
           {!destination && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] max-w-sm -translate-x-1/2 rounded-lg border border-amber-400/50 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow">

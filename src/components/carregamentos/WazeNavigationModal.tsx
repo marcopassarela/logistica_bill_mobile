@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -49,31 +49,31 @@ function navigationInstruction(step: NavigationStep): string {
   const modifier = step.maneuver.modifier.toLowerCase();
 
   if (type === "arrive") {
-    return "VocÃª estÃ¡ chegando ao destino.";
+    return "Você está chegando ao destino.";
   }
 
   if (type === "roundabout" || type === "rotary") {
     return step.name
-      ? `Entre na rotatÃ³ria e siga as indicaÃ§Ãµes para ${step.name}.`
-      : "Entre na rotatÃ³ria e siga as indicaÃ§Ãµes da rota.";
+      ? `Entre na rotatória e siga as indicações para ${step.name}.`
+      : "Entre na rotatória e siga as indicações da rota.";
   }
 
   const directions: Record<string, string> = {
-    left: "vire Ã  esquerda",
-    right: "vire Ã  direita",
-    "slight left": "mantenha-se levemente Ã  esquerda",
-    "slight right": "mantenha-se levemente Ã  direita",
-    "sharp left": "vire acentuadamente Ã  esquerda",
-    "sharp right": "vire acentuadamente Ã  direita",
+    left: "vire à esquerda",
+    right: "vire à direita",
+    "slight left": "mantenha-se levemente à esquerda",
+    "slight right": "mantenha-se levemente à direita",
+    "sharp left": "vire acentuadamente à esquerda",
+    "sharp right": "vire acentuadamente à direita",
     straight: "siga em frente",
-    uturn: "faÃ§a o retorno",
+    uturn: "faça o retorno",
   };
 
   let action = directions[modifier];
 
   if (type === "merge") action = "entre na via";
-  if (type === "fork" && !action) action = "siga pela bifurcaÃ§Ã£o indicada";
-  if (type === "end of road" && !action) action = "vire na prÃ³xima via";
+  if (type === "fork" && !action) action = "siga pela bifurcação indicada";
+  if (type === "end of road" && !action) action = "vire na próxima via";
   if (type === "continue" && !action) action = "continue em frente";
   if (type === "new name" && !action) action = "continue pela via";
 
@@ -384,7 +384,7 @@ export function WazeNavigationModal({
         const next = { lat: coords.latitude, lng: coords.longitude };
         const accuracy = Number.isFinite(coords.accuracy) ? coords.accuracy : Infinity;
 
-        // Descarta posiÃ§Ãµes com precisÃ£o insuficiente.
+        // Descarta posições com precisão insuficiente.
         if (!Number.isFinite(next.lat) || !Number.isFinite(next.lng) || accuracy > 35) {
           return;
         }
@@ -401,7 +401,7 @@ export function WazeNavigationModal({
             (next.lng - previousAccepted.lng) * lngScale,
           );
 
-          // Evita saltos incompatÃ­veis com a velocidade de um veÃ­culo.
+          // Evita saltos incompatíveis com a velocidade de um veículo.
           const maxAllowedMeters = Math.max(35, elapsedSeconds * 40 + 30);
 
           if (headingNow - previousAccepted.at < 20000 && movedMeters > maxAllowedMeters) {
@@ -507,7 +507,7 @@ export function WazeNavigationModal({
             };
             const road = data.address?.road || data.address?.pedestrian || data.name;
             const area = data.address?.suburb || data.address?.neighbourhood;
-            setStreet(road && area ? `${road} Â· ${area}` : road || null);
+            setStreet(road && area ? `${road} · ${area}` : road || null);
           } catch {
             // ignore reverse geocode failures
           }
@@ -591,7 +591,7 @@ export function WazeNavigationModal({
           }
         }
       } catch {
-        // MantÃ©m o aviso de destino sem coordenadas se a resoluÃ§Ã£o falhar.
+        // Mantém o aviso de destino sem coordenadas se a resolução falhar.
       } finally {
         if (!cancelled) setResolvingDestination(false);
       }
@@ -670,7 +670,7 @@ export function WazeNavigationModal({
 
         setDestinationAddress(fullAddress || null);
       } catch {
-        // MantÃ©m o endereÃ§o cadastrado como alternativa.
+        // Mantém o endereço cadastrado como alternativa.
       }
     }
 
@@ -686,7 +686,7 @@ export function WazeNavigationModal({
     if (!started) return null;
 
     // Em movimento, prioriza o rumo do GPS. Em baixa velocidade,
-    // utiliza a bÃºssola quando a permissÃ£o foi concedida.
+    // utiliza a bússola quando a permissão foi concedida.
     const moving = (speedKmh ?? 0) >= 8;
 
     if (moving && heading != null) return heading;
@@ -872,14 +872,11 @@ export function WazeNavigationModal({
       !("speechSynthesis" in window) ||
       typeof SpeechSynthesisUtterance === "undefined"
     ) {
-      console.warn("Sintese de voz nao suportada neste navegador.");
+      console.warn("Speech synthesis not supported.");
       return;
     }
 
     const synth = window.speechSynthesis;
-
-    // Consulta as vozes no instante da reproducao.
-    // Alguns celulares disponibilizam a lista somente depois.
     const voices = synth.getVoices();
     setAvailableVoices(voices);
 
@@ -897,42 +894,24 @@ export function WazeNavigationModal({
         : /male|man|masculina|homem|antonio|daniel|ricardo/i;
 
     const matchingVoice = portugueseVoices.find((voice) =>
-      genderPattern.test(`${voice.name} ${voice.voiceURI}`),
+      genderPattern.test(voice.name + " " + voice.voiceURI),
     );
 
     const selected =
       matchingVoice ?? preferredLocale ?? portugueseVoices[0];
 
     const utterance = new SpeechSynthesisUtterance(message);
-
-    // Nunca seleciona uma voz em ingles apenas porque apareceu primeiro.
-    // Sem voz instalada/carregada, solicita a voz padrao em portugues.
     utterance.lang = selected?.lang || "pt-BR";
     utterance.rate = 0.92;
     utterance.pitch = selectedVoice === "female" ? 1.08 : 0.92;
     utterance.volume = 1;
 
-    if (selected) {
-      utterance.voice = selected;
-    }
-
-    utterance.onstart = () => {
-      console.info("Orientacao por voz iniciada.", {
-        language: utterance.lang,
-        voice: selected?.name ?? "voz padrao do aparelho",
-      });
-    };
+    if (selected) utterance.voice = selected;
 
     utterance.onerror = (event) => {
-      console.warn("Erro ao reproduzir orientacao por voz:", event.error);
+      console.warn("Navigation voice error:", event.error);
     };
 
-    utterance.onend = () => {
-      console.info("Orientacao por voz concluida.");
-    };
-
-    // Evita cancelar uma fala inexistente. A chamada speak permanece
-    // sincronizada com o toque do usuario nos testes de voz.
     if (synth.speaking || synth.pending) {
       synth.cancel();
     }
@@ -944,11 +923,12 @@ export function WazeNavigationModal({
   function testNavigationVoice(selectedVoice: NavigationVoice) {
     speakNavigation(
       selectedVoice === "female"
-        ? "Olá! Esta é a voz feminina das orientações de navegação."
-        : "Olá! Esta é a voz masculina das orientações de navegação.",
+        ? "Ola! Esta e a voz feminina da navegacao."
+        : "Ola! Esta e a voz masculina da navegacao.",
       selectedVoice,
     );
   }
+
   // Anuncia a proxima manobra quando estiver proxima.
   useEffect(() => {
     if (!open || !started || !voiceEnabled || !position || routeSteps.length === 0) {
@@ -1031,7 +1011,7 @@ export function WazeNavigationModal({
   if (!open || !item || typeof document === "undefined") return null;
 
   async function handleStart() {
-    // Solicita a permissÃ£o diretamente no clique do motorista.
+    // Solicita a permissão diretamente no clique do motorista.
     const compassPermissionRequest = requestDeviceCompassPermission();
 
     setBusy(true);
@@ -1097,7 +1077,7 @@ export function WazeNavigationModal({
     setHeading(null);
     lastHeadingPosition.current = null;
 
-    // Fecha e desmonta o mapa antes de iniciar a requisiÃ§Ã£o.
+    // Fecha e desmonta o mapa antes de iniciar a requisição.
     onClose();
 
     if (shouldCancelRoute) {
@@ -1113,11 +1093,11 @@ export function WazeNavigationModal({
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-slate-950/95 px-3 py-2 text-white shadow-lg backdrop-blur sm:px-5">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">
-              NavegaÃ§Ã£o Â· {item.clienteNome || "Cliente"}
+              Navegação · {item.clienteNome || "Cliente"}
             </p>
             <p className="truncate text-xs text-slate-300">
-              {placa} Â· {motorista} Â·{" "}
-              {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" Â· ") ||
+              {placa} · {motorista} ·{" "}
+              {[item.clienteBairro, item.clienteCidade].filter(Boolean).join(" · ") ||
                 "Destino informado"}
             </p>
           </div>
@@ -1127,7 +1107,7 @@ export function WazeNavigationModal({
             size="icon"
             className="shrink-0 text-white hover:bg-white/10 hover:text-white"
             onClick={() => void handleClose()}
-            aria-label="Fechar navegaÃ§Ã£o"
+            aria-label="Fechar navegação"
 
           >
             <X className="h-5 w-5" />
@@ -1292,7 +1272,7 @@ export function WazeNavigationModal({
 
           {!destination && (
             <div className="pointer-events-none absolute left-1/2 top-14 z-[1000] max-w-sm -translate-x-1/2 rounded-lg border border-amber-400/50 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow">
-              {resolvingDestination ? "Resolvendo link do Google Maps..." : "Destino sem coordenadas. Verifique o link de localizaÃ§Ã£o cadastrado."}
+              {resolvingDestination ? "Resolvendo link do Google Maps..." : "Destino sem coordenadas. Verifique o link de localização cadastrado."}
             </div>
           )}
 
@@ -1305,14 +1285,14 @@ export function WazeNavigationModal({
                 {destinationAddress ||
                   [item.clienteBairro, item.clienteCidade].filter(Boolean).join(" - ") ||
                   item.clienteNome ||
-                  "EndereÃ§o nÃ£o disponÃ­vel"}
+                  "Endereço não disponível"}
               </p>
               <p className="mt-1 text-xs font-medium text-emerald-300">
                 {routeDurationMin != null
                   ? `Tempo restante estimado: ${Math.max(1, Math.ceil(routeDurationMin))} min`
                   : started
                     ? "Calculando tempo restante..."
-                    : "Tempo estimado apÃ³s iniciar o trajeto"}
+                    : "Tempo estimado após iniciar o trajeto"}
               </p>
             </div>
             {!started ? (
@@ -1352,5 +1332,4 @@ export function WazeNavigationModal({
     document.body,
   );
 }
-
 
